@@ -1,0 +1,12 @@
+node_modules
+.next
+out
+dist
+src/generated
+.env
+.env.local
+*.log
+coverage
+.vercel
+next-env.d.ts
+tsconfig.tsbuildinfo

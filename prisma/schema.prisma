@@ -1,0 +1,120 @@
+// Connection URL lives in prisma7.config.ts (Prisma 7). Do not add url here.
+// Phone CHECK (phone ~ '^09[0-9]{9}$') is applied in the SQL migration.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DISABLED
+}
+
+enum SessionRevokeReason {
+  LOGOUT
+  LOGOUT_ALL
+  REVOKED_BY_USER
+  PASSWORD_CHANGED
+  PASSWORD_RESET
+  EVICTED
+  ADMIN
+}
+
+enum AuthEventType {
+  LOGIN_PASSWORD_SUCCESS
+  LOGIN_PASSWORD_FAILED
+  LOGIN_OTP_SENT
+  LOGIN_OTP_SUCCESS
+  LOGIN_OTP_FAILED
+  LOGIN_BLOCKED_STATUS
+  USER_AUTO_REGISTERED
+  STEP_UP_OTP_SENT
+  STEP_UP_SUCCESS
+  STEP_UP_FAILED
+  PASSWORD_SET
+  PASSWORD_CHANGED
+  PASSWORD_RESET_REQUESTED
+  PASSWORD_RESET_COMPLETED
+  PASSWORD_PROMPT_DISMISSED
+  SESSION_CREATED
+  SESSION_REVOKED
+  LOGOUT
+  LOGOUT_ALL
+  RATE_LIMITED
+  OTP_LOCKED
+  SMS_SEND_FAILED
+  CSRF_REJECTED
+  SERVICE_UNAVAILABLE
+}
+
+model User {
+  id              String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  phone           String     @unique @db.VarChar(11)
+  phoneVerifiedAt DateTime?  @db.Timestamptz(3)
+  passwordHash    String?    @db.VarChar(255)
+  fullName        String?    @db.VarChar(120)
+  status          UserStatus @default(ACTIVE)
+  createdAt       DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime   @updatedAt @db.Timestamptz(3)
+
+  authPreference UserAuthPreference?
+  sessions       UserSession[]
+  auditLogs      AuthAuditLog[]
+
+  @@index([status])
+  @@map("users")
+}
+
+model UserAuthPreference {
+  id                        String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId                    String    @unique @db.Uuid
+  passwordPromptDismissedAt DateTime? @db.Timestamptz(3)
+  passwordPromptSnoozeUntil DateTime? @db.Timestamptz(3)
+  updatedAt                 DateTime  @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_auth_preferences")
+}
+
+model UserSession {
+  id               String               @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId           String               @db.Uuid
+  sessionTokenHash String               @unique @db.VarChar(64)
+  deviceInfo       String?              @db.VarChar(255)
+  ipAddress        String?              @db.VarChar(45)
+  createdAt        DateTime             @default(now()) @db.Timestamptz(3)
+  lastActivityAt   DateTime             @default(now()) @db.Timestamptz(3)
+  expiresAt        DateTime             @db.Timestamptz(3)
+  revokedAt        DateTime?            @db.Timestamptz(3)
+  revokedReason    SessionRevokeReason?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt, expiresAt])
+  @@index([expiresAt])
+  @@map("user_sessions")
+}
+
+model AuthAuditLog {
+  id        String        @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId    String?       @db.Uuid
+  eventType AuthEventType
+  ipAddress String?       @db.VarChar(45)
+  userAgent String?       @db.VarChar(255)
+  metadata  Json?
+  createdAt DateTime      @default(now()) @db.Timestamptz(3)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([eventType, createdAt])
+  @@index([createdAt])
+  @@map("auth_audit_logs")
+}

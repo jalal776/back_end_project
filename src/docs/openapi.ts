@@ -1,0 +1,528 @@
+import { AUTH_CODES } from "@/domain/errors/auth-error";
+
+type Doc = Record<string, unknown>;
+
+const errorCodes = Object.values(AUTH_CODES);
+
+const publicUser: Doc = {
+  type: "object",
+  required: ["id", "phone", "hasPassword", "fullName"],
+  properties: {
+    id: { type: "string", format: "uuid" },
+    phone: { type: "string", example: "0912***6789", description: "شماره ماسک‌شده" },
+    hasPassword: { type: "boolean" },
+    fullName: { type: "string", nullable: true },
+  },
+};
+
+const passwordPrompt: Doc = {
+  type: "object",
+  required: ["shouldShow"],
+  properties: {
+    shouldShow: { type: "boolean" },
+  },
+};
+
+const sessionRow: Doc = {
+  type: "object",
+  required: ["id", "deviceInfo", "ipAddress", "createdAt", "lastActivityAt", "current"],
+  properties: {
+    id: { type: "string", format: "uuid" },
+    deviceInfo: { type: "string", nullable: true },
+    ipAddress: { type: "string", nullable: true },
+    createdAt: { type: "string", format: "date-time" },
+    lastActivityAt: { type: "string", format: "date-time" },
+    current: { type: "boolean" },
+  },
+};
+
+// why: success responses share one envelope so the UI can branch on `success` before reading `data`.
+function ok(data: Doc, description: string): Doc {
+  return {
+    description,
+    content: {
+      "application/json": {
+        schema: {
+          type: "object",
+          required: ["success", "data"],
+          properties: {
+            success: { type: "boolean", enum: [true] },
+            data,
+          },
+        },
+      },
+    },
+  };
+}
+
+// why: error bodies carry a stable code and never a user-facing sentence.
+function fail(description: string, retryAfter = false): Doc {
+  return {
+    description,
+    headers: retryAfter
+      ? {
+          "Retry-After": {
+            description: "ثانیه انتظار، وقتی مقدارش مشخص باشد",
+            schema: { type: "string" },
+          },
+        }
+      : undefined,
+    content: {
+      "application/json": {
+        schema: { $ref: "#/components/schemas/ErrorEnvelope" },
+      },
+    },
+  };
+}
+
+const csrf = [{ csrfHeader: [] }];
+const session = [{ sessionCookie: [] }];
+const sessionAndCsrf = [{ sessionCookie: [], csrfHeader: [] }];
+
+const phoneField: Doc = {
+  type: "string",
+  minLength: 1,
+  maxLength: 32,
+  example: "09123456789",
+  description: "رقم فارسی و عربی و پیشوند +98 پذیرفته می‌شود و به 09XXXXXXXXX نرمال می‌شود",
+};
+
+const passwordField: Doc = { type: "string", minLength: 8, maxLength: 128 };
+const otpField: Doc = { type: "string", pattern: "^\\d{6}$", example: "123456" };
+const captchaField: Doc = { type: "string", minLength: 1, maxLength: 2048 };
+
+// why: Swagger reads one document that lists the HTTP contract without calling Redis or Postgres.
+export function authOpenApiDocument(): Doc {
+  return {
+    openapi: "3.0.3",
+    info: {
+      title: "Auth API",
+      version: "1.0.0",
+      description:
+        "ورود با رمز یا کد یکبارمصرف روی یک حساب. پاسخ موفق `{ success: true, data }` و خطا `{ success: false, code }` است. " +
+        "درخواست‌های تغییردهنده به کوکی CSRF و هدر `x-csrf-token` با همان مقدار نیاز دارند. " +
+        "در development نام کوکی‌ها `session` و `csrf` است و در production `__Host-session` و `__Host-csrf`. " +
+        "اول `GET /api/auth/csrf` را بزنید و `data.token` را در Authorize قرار دهید.",
+    },
+    servers: [{ url: "/" }],
+    tags: [
+      { name: "Docs" },
+      { name: "CSRF" },
+      { name: "Login" },
+      { name: "Session" },
+      { name: "Step-up" },
+      { name: "Password" },
+      { name: "Profile" },
+    ],
+    components: {
+      securitySchemes: {
+        sessionCookie: {
+          type: "apiKey",
+          in: "cookie",
+          name: "session",
+          description: "کوکی HttpOnly نشست. در production نام آن `__Host-session` است.",
+        },
+        csrfHeader: {
+          type: "apiKey",
+          in: "header",
+          name: "x-csrf-token",
+          description: "همان مقداری که کوکی csrf نگه می‌دارد.",
+        },
+      },
+      schemas: {
+        ErrorEnvelope: {
+          type: "object",
+          required: ["success", "code"],
+          properties: {
+            success: { type: "boolean", enum: [false] },
+            code: { type: "string", enum: errorCodes },
+          },
+        },
+        PublicUser: publicUser,
+        PasswordPrompt: passwordPrompt,
+        Session: sessionRow,
+      },
+    },
+    paths: {
+      "/api/openapi": {
+        get: {
+          tags: ["Docs"],
+          summary: "سند OpenAPI",
+          responses: { "200": { description: "سند JSON" } },
+        },
+      },
+      "/api/auth/csrf": {
+        get: {
+          tags: ["CSRF"],
+          summary: "صدور توکن CSRF",
+          responses: {
+            "200": ok(
+              { type: "object", required: ["token"], properties: { token: { type: "string" } } },
+              "توکن در بدنه و کوکی غیر HttpOnly",
+            ),
+            "503": fail("Redis یا سرویس وابسته در دسترس نیست", true),
+          },
+        },
+      },
+      "/api/auth/login/password": {
+        post: {
+          tags: ["Login"],
+          summary: "ورود با رمز",
+          description: "حساب جدید نمی‌سازد. اگر رمز تنظیم نشده باشد کد PASSWORD_LOGIN_UNAVAILABLE برمی‌گردد.",
+          security: csrf,
+          requestBody: jsonBody({
+            type: "object",
+            required: ["phone", "password"],
+            properties: { phone: phoneField, password: passwordField },
+          }),
+          responses: {
+            "200": ok(loginData(), "کوکی نشست تنظیم می‌شود و shouldShow همیشه false است"),
+            "400": fail("ورودی نامعتبر"),
+            "401": fail("رمز نادرست یا ورود با رمز ممکن نیست"),
+            "403": fail("CSRF رد شد یا حساب بعد از اثبات هویت مسدود است"),
+            "429": fail("محدودیت تلاش", true),
+            "503": fail("سرویس امنیتی در دسترس نیست", true),
+          },
+        },
+      },
+      "/api/auth/login/otp/send": {
+        post: {
+          tags: ["Login"],
+          summary: "ارسال کد ورود",
+          security: csrf,
+          requestBody: jsonBody({
+            type: "object",
+            required: ["phone"],
+            properties: { phone: phoneField, captchaToken: captchaField },
+          }),
+          responses: {
+            "200": ok(accepted(), "ارسال پذیرفته شد"),
+            "400": fail("شماره یا کپچا نامعتبر است"),
+            "429": fail("سقف ارسال، قفل یا cooldown", true),
+            "500": fail("ارسال پیامک ناموفق بود"),
+            "503": fail("سرویس امنیتی در دسترس نیست", true),
+          },
+        },
+      },
+      "/api/auth/login/otp/verify": {
+        post: {
+          tags: ["Login"],
+          summary: "تأیید کد ورود",
+          description: "اگر حسابی نباشد ساخته می‌شود. اگر shouldShow true باشد، قبل از پاسخ روی همان نشست علامت زده می‌شود.",
+          security: csrf,
+          requestBody: jsonBody({
+            type: "object",
+            required: ["phone", "code"],
+            properties: { phone: phoneField, code: otpField },
+          }),
+          responses: {
+            "200": ok(loginData(), "کوکی نشست و تصمیم نمایش پیشنهاد رمز"),
+            "400": fail("کد نامعتبر یا منقضی"),
+            "403": fail("CSRF یا وضعیت حساب بعد از اثبات هویت"),
+            "429": fail("قفل کد", true),
+            "503": fail("سرویس امنیتی در دسترس نیست", true),
+          },
+        },
+      },
+      "/api/auth/me": {
+        get: {
+          tags: ["Session"],
+          summary: "کاربر نشست جاری",
+          security: session,
+          responses: {
+            "200": ok(
+              { type: "object", required: ["user"], properties: { user: { $ref: "#/components/schemas/PublicUser" } } },
+              "کاربر ماسک‌شده",
+            ),
+            "401": fail("نشست نیست"),
+            "403": fail("حساب فعال نیست"),
+            "503": fail("سرویس امنیتی در دسترس نیست", true),
+          },
+        },
+      },
+      "/api/auth/logout": {
+        post: {
+          tags: ["Session"],
+          summary: "خروج از همین دستگاه",
+          security: sessionAndCsrf,
+          responses: {
+            "200": ok(flag("loggedOut"), "کوکی نشست پاک می‌شود"),
+            "401": fail("نشست نیست"),
+            "403": fail("CSRF رد شد"),
+            "503": fail("سرویس امنیتی در دسترس نیست", true),
+          },
+        },
+      },
+      "/api/auth/logout-all": {
+        post: {
+          tags: ["Session"],
+          summary: "خروج از همه دستگاه‌ها",
+          description: "به تأیید تازه (step-up) در ۱۵ دقیقه اخیر نیاز دارد.",
+          security: sessionAndCsrf,
+          responses: {
+            "200": ok(flag("loggedOut"), "همه نشست‌ها باطل و کوکی پاک می‌شود"),
+            "401": fail("نشست نیست"),
+            "403": fail("CSRF یا STEP_UP_REQUIRED"),
+            "503": fail("سرویس امنیتی در دسترس نیست", true),
+          },
+        },
+      },
+      "/api/auth/sessions": {
+        get: {
+          tags: ["Session"],
+          summary: "فهرست نشست‌های زنده",
+          security: session,
+          responses: {
+            "200": ok(
+              {
+                type: "object",
+                required: ["sessions"],
+                properties: { sessions: { type: "array", items: { $ref: "#/components/schemas/Session" } } },
+              },
+              "فقط نشست‌هایی که Redis هنوز زنده می‌داند",
+            ),
+            "401": fail("نشست نیست"),
+            "503": fail("سرویس امنیتی در دسترس نیست", true),
+          },
+        },
+      },
+      "/api/auth/sessions/{id}": {
+        delete: {
+          tags: ["Session"],
+          summary: "باطل کردن یک نشست دیگر",
+          description: "حذف نشست جاری ممنوع است و به step-up نیاز دارد.",
+          security: sessionAndCsrf,
+          parameters: [
+            { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          ],
+          responses: {
+            "200": ok(flag("revoked"), "نشست حذف شد"),
+            "401": fail("نشست نیست"),
+            "403": fail("CSRF، step-up، یا حذف نشست جاری"),
+            "404": fail("نشست پیدا نشد"),
+            "503": fail("سرویس امنیتی در دسترس نیست", true),
+          },
+        },
+      },
+      "/api/auth/step-up/otp/send": {
+        post: {
+          tags: ["Step-up"],
+          summary: "ارسال کد تأیید تازه",
+          description: "شماره از حساب نشست خوانده می‌شود و شماره داخل بدنه نادیده گرفته می‌شود.",
+          security: sessionAndCsrf,
+          requestBody: jsonBody({
+            type: "object",
+            properties: { captchaToken: captchaField },
+          }),
+          responses: {
+            "200": ok(accepted(), "کد به شماره خود حساب فرستاده شد"),
+            "401": fail("نشست نیست"),
+            "403": fail("CSRF رد شد"),
+            "429": fail("سقف ارسال", true),
+            "503": fail("سرویس امنیتی در دسترس نیست", true),
+          },
+        },
+      },
+      "/api/auth/step-up/verify": {
+        post: {
+          tags: ["Step-up"],
+          summary: "تأیید تازه و چرخش توکن",
+          security: sessionAndCsrf,
+          requestBody: jsonBody({
+            oneOf: [
+              {
+                type: "object",
+                required: ["method", "code"],
+                properties: { method: { type: "string", enum: ["otp"] }, code: otpField },
+              },
+              {
+                type: "object",
+                required: ["method", "password"],
+                properties: { method: { type: "string", enum: ["password"] }, password: passwordField },
+              },
+            ],
+          }),
+          responses: {
+            "200": ok(flag("verified"), "کوکی نشست با توکن جدید عوض می‌شود"),
+            "400": fail("کد نامعتبر"),
+            "401": fail("رمز نادرست یا نشست نیست"),
+            "403": fail("CSRF رد شد"),
+            "503": fail("سرویس امنیتی در دسترس نیست", true),
+          },
+        },
+      },
+      "/api/auth/password/set": {
+        post: {
+          tags: ["Password"],
+          summary: "تعیین رمز اولیه",
+          description: "فقط وقتی passwordHash خالی است و نشست تازه تأیید شده باشد.",
+          security: sessionAndCsrf,
+          requestBody: jsonBody({
+            type: "object",
+            required: ["newPassword"],
+            properties: { newPassword: passwordField },
+          }),
+          responses: {
+            "200": ok(flag("passwordSet"), "رمز ذخیره شد"),
+            "400": fail("رمز رد شد"),
+            "401": fail("نشست نیست"),
+            "403": fail("CSRF یا STEP_UP_REQUIRED"),
+            "409": fail("رمز از قبل تنظیم شده"),
+            "503": fail("سرویس امنیتی در دسترس نیست", true),
+          },
+        },
+      },
+      "/api/auth/password/change": {
+        post: {
+          tags: ["Password"],
+          summary: "تغییر رمز",
+          description: "رمز فعلی همان اثبات تازه است. نشست‌های دیگر باطل می‌شوند و توکن همین نشست می‌چرخد.",
+          security: sessionAndCsrf,
+          requestBody: jsonBody({
+            type: "object",
+            required: ["currentPassword", "newPassword"],
+            properties: { currentPassword: passwordField, newPassword: passwordField },
+          }),
+          responses: {
+            "200": ok(flag("passwordChanged"), "کوکی جدید تنظیم می‌شود"),
+            "400": fail("رمز جدید رد شد"),
+            "401": fail("رمز فعلی نادرست است"),
+            "403": fail("CSRF رد شد"),
+            "503": fail("سرویس امنیتی در دسترس نیست", true),
+          },
+        },
+      },
+      "/api/auth/password/forgot": {
+        post: {
+          tags: ["Password"],
+          summary: "درخواست بازیابی رمز",
+          description: "پاسخ همیشه accepted است و وجود حساب را لو نمی‌دهد.",
+          security: csrf,
+          requestBody: jsonBody({
+            type: "object",
+            required: ["phone"],
+            properties: { phone: phoneField, captchaToken: captchaField },
+          }),
+          responses: {
+            "200": ok(accepted(), "درخواست پذیرفته شد"),
+            "400": fail("ورودی نامعتبر"),
+            "403": fail("CSRF رد شد"),
+            "429": fail("سقف ارسال", true),
+            "503": fail("سرویس امنیتی در دسترس نیست", true),
+          },
+        },
+      },
+      "/api/auth/password/reset": {
+        post: {
+          tags: ["Password"],
+          summary: "بازیابی رمز در دو مرحله",
+          description: "مرحله verify یک resetToken می‌دهد. مرحله confirm رمز را می‌گذارد، همه نشست‌ها را باطل می‌کند و وارد حساب نمی‌شود.",
+          security: csrf,
+          requestBody: jsonBody({
+            oneOf: [
+              {
+                type: "object",
+                required: ["step", "phone", "code"],
+                properties: {
+                  step: { type: "string", enum: ["verify"] },
+                  phone: phoneField,
+                  code: otpField,
+                },
+              },
+              {
+                type: "object",
+                required: ["step", "resetToken", "newPassword"],
+                properties: {
+                  step: { type: "string", enum: ["confirm"] },
+                  resetToken: { type: "string", minLength: 20, maxLength: 256 },
+                  newPassword: passwordField,
+                },
+              },
+            ],
+          }),
+          responses: {
+            "200": ok(
+              {
+                oneOf: [
+                  { type: "object", required: ["resetToken"], properties: { resetToken: { type: "string" } } },
+                  { type: "object", required: ["reset"], properties: { reset: { type: "boolean", enum: [true] } } },
+                ],
+              },
+              "توکن بازیابی یا پایان تغییر رمز",
+            ),
+            "400": fail("کد، توکن یا رمز نامعتبر است"),
+            "403": fail("CSRF یا وضعیت حساب"),
+            "503": fail("سرویس امنیتی در دسترس نیست", true),
+          },
+        },
+      },
+      "/api/auth/password/prompt-dismiss": {
+        post: {
+          tags: ["Password"],
+          summary: "بعداً برای پیشنهاد رمز",
+          description: "مدت snooze از کلاینت خوانده نمی‌شود و ۳۰ روز سمت سرور نوشته می‌شود.",
+          security: sessionAndCsrf,
+          responses: {
+            "200": ok(flag("dismissed"), "پیشنهاد به تعویق افتاد"),
+            "401": fail("نشست نیست"),
+            "403": fail("CSRF رد شد"),
+            "503": fail("سرویس امنیتی در دسترس نیست", true),
+          },
+        },
+      },
+      "/api/auth/profile": {
+        patch: {
+          tags: ["Profile"],
+          summary: "به‌روزرسانی نام",
+          security: sessionAndCsrf,
+          requestBody: jsonBody({
+            type: "object",
+            required: ["fullName"],
+            properties: { fullName: { type: "string", maxLength: 120 } },
+          }),
+          responses: {
+            "200": ok(
+              { type: "object", required: ["user"], properties: { user: { $ref: "#/components/schemas/PublicUser" } } },
+              "رشته خالی نام را پاک می‌کند",
+            ),
+            "400": fail("ورودی نامعتبر"),
+            "401": fail("نشست نیست"),
+            "403": fail("CSRF رد شد"),
+            "503": fail("سرویس امنیتی در دسترس نیست", true),
+          },
+        },
+      },
+    },
+  };
+}
+
+// why: request bodies are JSON only, matching the route parsers.
+function jsonBody(schema: Doc): Doc {
+  return { required: true, content: { "application/json": { schema } } };
+}
+
+// why: login responses always include the masked user and the server-owned prompt flag.
+function loginData(): Doc {
+  return {
+    type: "object",
+    required: ["user", "passwordPrompt"],
+    properties: {
+      user: { $ref: "#/components/schemas/PublicUser" },
+      passwordPrompt: { $ref: "#/components/schemas/PasswordPrompt" },
+    },
+  };
+}
+
+// why: several commands answer with a single boolean flag.
+function flag(name: string): Doc {
+  return {
+    type: "object",
+    required: [name],
+    properties: { [name]: { type: "boolean", enum: [true] } },
+  };
+}
+
+// why: send and forgot share the same accepted acknowledgement.
+function accepted(): Doc {
+  return flag("accepted");
+}
