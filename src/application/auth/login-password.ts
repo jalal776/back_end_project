@@ -70,7 +70,7 @@ export async function loginWithPassword(
 // why: the initial password can be stored only while the hash is still null, even if two requests race.
 export async function setInitialPassword(
   deps: AuthDeps,
-  input: { userId: string; newPassword: string },
+  input: { userId: number; newPassword: string },
 ): Promise<void> {
   assertPasswordAllowed(input.newPassword, loadCommonPasswords());
   const passwordHash = await hashPassword(input.newPassword, argonParams(deps.env));
@@ -85,7 +85,7 @@ export async function setInitialPassword(
 // why: failed password attempts share one counter so the lockout cannot be skipped by switching messages.
 async function notePasswordFailure(
   deps: AuthDeps,
-  input: { phone: string; ip: string; userId: string | null; userAgent: string | null },
+  input: { phone: string; ip: string; userId: number | null; userAgent: string | null },
 ): Promise<void> {
   await recordPasswordFailure(deps.redis, {
     phone: input.phone,

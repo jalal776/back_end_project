@@ -25,7 +25,7 @@ export type IssueOtpInput = {
   ip: string;
   userAgent: string | null;
   captchaToken?: string | null;
-  userId?: string | null;
+  userId?: number | null;
   auditEvent: AuthEventType;
   deliver: boolean;
 };
@@ -123,7 +123,7 @@ export async function issueOtp(deps: AuthDeps, input: IssueOtpInput): Promise<vo
 // why: a wrong code is consumed atomically and also counts toward the 24-hour lock.
 export async function consumeOtpOrThrow(
   deps: AuthDeps,
-  input: { phone: string; purpose: OtpPurpose; code: string; userId?: string | null; failureEvent: AuthEventType },
+  input: { phone: string; purpose: OtpPurpose; code: string; userId?: number | null; failureEvent: AuthEventType },
 ): Promise<void> {
   await assertOtpNotLocked(deps.redis, input.phone, deps.env.OTP_FAIL_24H_MAX);
   const result = await consumeOtp(deps.redis, {

@@ -3,7 +3,7 @@ import { sanitizeMetadata } from "@/domain/audit/sanitize-metadata";
 import { alert } from "@/infrastructure/alert";
 
 export type AuditInput = {
-  userId?: string | null;
+  userId?: number | null;
   eventType: AuthEventType;
   ipAddress?: string | null;
   userAgent?: string | null;
