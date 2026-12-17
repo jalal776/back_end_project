@@ -1,7 +1,7 @@
 import { maskPhone } from "@/domain/phone/mask-phone";
 
 export type PublicUser = {
-  id: string;
+  id: number;
   phone: string;
   hasPassword: boolean;
   fullName: string | null;
@@ -9,7 +9,7 @@ export type PublicUser = {
 
 // why: API payloads keep the masked phone and never the password hash.
 export function toPublicUser(user: {
-  id: string;
+  id: number;
   phone: string;
   passwordHash: string | null;
   fullName: string | null;

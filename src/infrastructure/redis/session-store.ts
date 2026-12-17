@@ -3,7 +3,7 @@ import { callRedis } from "@/infrastructure/redis/client";
 import { redisKeys } from "@/infrastructure/redis/keys";
 
 export type RedisSession = {
-  userId: string;
+  userId: number;
   sessionId: string;
   lastVerifiedAt: number;
   createdAt: number;
@@ -17,8 +17,9 @@ export async function readRedisSession(redis: Redis, tokenHash: string): Promise
   const raw = await callRedis(() => redis.get(redisKeys.session(tokenHash)));
   if (!raw) return null;
   const parsed = JSON.parse(raw) as RedisSession;
-  if (!parsed.userId || !parsed.sessionId) return null;
-  return parsed;
+  const userId = Number(parsed.userId);
+  if (!Number.isInteger(userId) || userId < 1 || !parsed.sessionId) return null;
+  return { ...parsed, userId };
 }
 
 // why: idle timeout is capped by the absolute lifetime already stored on the session.
@@ -53,7 +54,7 @@ export async function refreshRedisSession(
 }
 
 // why: revocation has to remove both the session payload and the per-user index entry.
-export async function deleteRedisSession(redis: Redis, tokenHash: string, userId: string): Promise<void> {
+export async function deleteRedisSession(redis: Redis, tokenHash: string, userId: number): Promise<void> {
   await callRedis(async () => {
     await redis.del(redisKeys.session(tokenHash));
     await redis.srem(redisKeys.userSessions(userId), tokenHash);
@@ -61,7 +62,7 @@ export async function deleteRedisSession(redis: Redis, tokenHash: string, userId
 }
 
 // why: logout-all and password reset need every live hash, not only the current cookie.
-export async function deleteAllUserSessions(redis: Redis, userId: string): Promise<void> {
+export async function deleteAllUserSessions(redis: Redis, userId: number): Promise<void> {
   await callRedis(async () => {
     const hashes = await redis.smembers(redisKeys.userSessions(userId));
     if (hashes.length > 0) {

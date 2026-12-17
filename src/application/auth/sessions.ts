@@ -24,7 +24,7 @@ export type CurrentSession = {
 };
 
 export type OpenSessionInput = {
-  userId: string;
+  userId: number;
   ipAddress: string | null;
   userAgent: string | null;
   passwordPromptShown: boolean;
@@ -206,7 +206,7 @@ export async function revokeSessionById(
 // why: password change keeps the browser that proved the current password and drops the rest.
 export async function revokeOtherSessions(
   deps: AuthDeps,
-  input: { userId: string; keepSessionId: string; reason: "PASSWORD_CHANGED" },
+  input: { userId: number; keepSessionId: string; reason: "PASSWORD_CHANGED" },
 ): Promise<void> {
   const rows = await deps.prisma.userSession.findMany({
     where: { userId: input.userId, revokedAt: null, id: { not: input.keepSessionId } },
@@ -229,7 +229,7 @@ export async function revokeOtherSessions(
 // why: reset and logout-all must not leave any Redis key that could become valid again.
 export async function revokeEverySession(
   deps: AuthDeps,
-  input: { userId: string; reason: "LOGOUT_ALL" | "PASSWORD_RESET" },
+  input: { userId: number; reason: "LOGOUT_ALL" | "PASSWORD_RESET" },
 ): Promise<void> {
   await deps.prisma.userSession.updateMany({
     where: { userId: input.userId, revokedAt: null },
@@ -278,7 +278,7 @@ export async function listSessions(deps: AuthDeps, current: CurrentSession) {
 // why: postgres and Redis revocation stay paired so a revoked row cannot keep a live key.
 async function revokeStoredSession(
   deps: AuthDeps,
-  input: { sessionId: string; tokenHash: string; userId: string; reason: "LOGOUT" | "REVOKED_BY_USER" | "ADMIN" },
+  input: { sessionId: string; tokenHash: string; userId: number; reason: "LOGOUT" | "REVOKED_BY_USER" | "ADMIN" },
 ): Promise<void> {
   await deps.prisma.userSession.update({
     where: { id: input.sessionId },

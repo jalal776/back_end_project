@@ -54,7 +54,7 @@ enum AuthEventType {
 }
 
 model User {
-  id              String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id              Int        @id @default(autoincrement())
   phone           String     @unique @db.VarChar(11)
   phoneVerifiedAt DateTime?  @db.Timestamptz(3)
   passwordHash    String?    @db.VarChar(255)
@@ -73,7 +73,7 @@ model User {
 
 model UserAuthPreference {
   id                        String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  userId                    String    @unique @db.Uuid
+  userId                    Int       @unique
   passwordPromptDismissedAt DateTime? @db.Timestamptz(3)
   passwordPromptSnoozeUntil DateTime? @db.Timestamptz(3)
   updatedAt                 DateTime  @updatedAt @db.Timestamptz(3)
@@ -85,7 +85,7 @@ model UserAuthPreference {
 
 model UserSession {
   id               String               @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  userId           String               @db.Uuid
+  userId           Int
   sessionTokenHash String               @unique @db.VarChar(64)
   deviceInfo       String?              @db.VarChar(255)
   ipAddress        String?              @db.VarChar(45)
@@ -104,7 +104,7 @@ model UserSession {
 
 model AuthAuditLog {
   id        String        @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  userId    String?       @db.Uuid
+  userId    Int?
   eventType AuthEventType
   ipAddress String?       @db.VarChar(45)
   userAgent String?       @db.VarChar(255)

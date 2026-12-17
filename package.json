@@ -30,7 +30,6 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4.1.18",
     "@testcontainers/postgresql": "^11.7.1",
     "@testcontainers/redis": "^11.7.1",
     "@types/node": "^24.10.1",
@@ -40,7 +39,6 @@
     "eslint": "^9.39.1",
     "eslint-config-next": "16.5.2",
     "prisma": "7.10.1",
-    "tailwindcss": "^4.1.18",
     "testcontainers": "^11.7.1",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",

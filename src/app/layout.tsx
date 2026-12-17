@@ -1,18 +1,13 @@
 import type { Metadata } from "next";
-import { Vazirmatn } from "next/font/google";
-import "./globals.css";
-
-const vazirmatn = Vazirmatn({ subsets: ["arabic", "latin"], display: "swap" });
 
 export const metadata: Metadata = {
-  title: "حساب کاربری",
-  description: "ورود و مدیریت نشست",
+  title: "Auth API",
 };
 
-// why: Persian is the default language and the page direction is RTL.
+// why: Next.js requires a root layout even though the product is only HTTP routes.
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="fa" dir="rtl" className={vazirmatn.className}>
+    <html lang="en">
       <body>{children}</body>
     </html>
   );

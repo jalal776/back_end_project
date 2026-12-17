@@ -12,7 +12,7 @@ CREATE TYPE "AuthEventType" AS ENUM ('LOGIN_PASSWORD_SUCCESS', 'LOGIN_PASSWORD_F
 
 -- CreateTable
 CREATE TABLE "users" (
-    "id" UUID NOT NULL DEFAULT uuidv7(),
+    "id" SERIAL NOT NULL,
     "phone" VARCHAR(11) NOT NULL,
     "phoneVerifiedAt" TIMESTAMPTZ(3),
     "passwordHash" VARCHAR(255),
@@ -28,7 +28,7 @@ CREATE TABLE "users" (
 -- CreateTable
 CREATE TABLE "user_auth_preferences" (
     "id" UUID NOT NULL DEFAULT uuidv7(),
-    "userId" UUID NOT NULL,
+    "userId" INTEGER NOT NULL,
     "passwordPromptDismissedAt" TIMESTAMPTZ(3),
     "passwordPromptSnoozeUntil" TIMESTAMPTZ(3),
     "updatedAt" TIMESTAMPTZ(3) NOT NULL,
@@ -39,7 +39,7 @@ CREATE TABLE "user_auth_preferences" (
 -- CreateTable
 CREATE TABLE "user_sessions" (
     "id" UUID NOT NULL DEFAULT uuidv7(),
-    "userId" UUID NOT NULL,
+    "userId" INTEGER NOT NULL,
     "sessionTokenHash" VARCHAR(64) NOT NULL,
     "deviceInfo" VARCHAR(255),
     "ipAddress" VARCHAR(45),
@@ -55,7 +55,7 @@ CREATE TABLE "user_sessions" (
 -- CreateTable
 CREATE TABLE "auth_audit_logs" (
     "id" UUID NOT NULL DEFAULT uuidv7(),
-    "userId" UUID,
+    "userId" INTEGER,
     "eventType" "AuthEventType" NOT NULL,
     "ipAddress" VARCHAR(45),
     "userAgent" VARCHAR(255),

@@ -1,7 +1,7 @@
 // why: every auth key stays under one prefix so it cannot collide with other Redis users.
 export const redisKeys = {
   session: (hash: string) => `auth:sess:${hash}`,
-  userSessions: (userId: string) => `auth:user-sess:${userId}`,
+  userSessions: (userId: number) => `auth:user-sess:${userId}`,
   otp: (purpose: string, phone: string) => `auth:otp:${purpose}:${phone}`,
   otpCooldown: (purpose: string, phone: string) => `auth:otp-cd:${purpose}:${phone}`,
   otpSendPhone: (phone: string) => `auth:otp-send:${phone}`,

@@ -8,7 +8,7 @@ const publicUser: Doc = {
   type: "object",
   required: ["id", "phone", "hasPassword", "fullName"],
   properties: {
-    id: { type: "string", format: "uuid" },
+    id: { type: "integer", example: 1 },
     phone: { type: "string", example: "0912***6789", description: "شماره ماسک‌شده" },
     hasPassword: { type: "boolean" },
     fullName: { type: "string", nullable: true },
