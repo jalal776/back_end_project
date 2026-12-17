@@ -1,12 +1,3 @@
----
-name: push-pr
-description: >-
-  Commit outstanding work if needed, push the current branch to GitHub, and
-  open a pull request. Use only when the user runs /push-pr or explicitly asks
-  to push the changes and create a PR.
-disable-model-invocation: true
----
-
 # Push changes and open a pull request
 
 This invocation is an explicit request to publish the current work: commit what is still local, push the branch, and open one pull request. Do not update git config. Do not skip hooks. Do not force-push. Do not use interactive git commands (`git rebase -i`, `git add -i`).
