@@ -1,8 +1,9 @@
 import { AUTH_CODES } from "@/domain/errors/auth-error";
+import { WALLET_CODES } from "@/domain/errors/wallet-error";
 
 type Doc = Record<string, unknown>;
 
-const errorCodes = Object.values(AUTH_CODES);
+const errorCodes = [...Object.values(AUTH_CODES), ...Object.values(WALLET_CODES)];
 
 const publicUser: Doc = {
   type: "object",
@@ -96,13 +97,14 @@ export function authOpenApiDocument(): Doc {
   return {
     openapi: "3.0.3",
     info: {
-      title: "Auth API",
+      title: "Auth and Wallet API",
       version: "1.0.0",
       description:
-        "ورود با رمز یا کد یکبارمصرف روی یک حساب. پاسخ موفق `{ success: true, data }` و خطا `{ success: false, code }` است. " +
+        "ورود با رمز یا کد یکبارمصرف روی یک حساب، به‌همراه کیف‌پول و شارژ زرین‌پال. پاسخ موفق `{ success: true, data }` و خطا `{ success: false, code }` است. " +
         "درخواست‌های تغییردهنده به کوکی CSRF و هدر `x-csrf-token` با همان مقدار نیاز دارند. " +
         "در development نام کوکی‌ها `session` و `csrf` است و در production `__Host-session` و `__Host-csrf`. " +
-        "اول `GET /api/auth/csrf` را بزنید و `data.token` را در Authorize قرار دهید.",
+        "اول `GET /api/auth/csrf` را بزنید و `data.token` را در Authorize قرار دهید. " +
+        "مبالغ کیف‌پول رشته ریال هستند.",
     },
     servers: [{ url: "/" }],
     tags: [
@@ -113,6 +115,8 @@ export function authOpenApiDocument(): Doc {
       { name: "Step-up" },
       { name: "Password" },
       { name: "Profile" },
+      { name: "Wallet" },
+      { name: "Payment" },
     ],
     components: {
       securitySchemes: {
@@ -141,6 +145,24 @@ export function authOpenApiDocument(): Doc {
         PublicUser: publicUser,
         PasswordPrompt: passwordPrompt,
         Session: sessionRow,
+        Wallet: {
+          type: "object",
+          required: ["id", "displayName", "role"],
+          properties: {
+            id: { type: "integer" },
+            displayName: { type: "string", nullable: true },
+            role: { type: "string" },
+          },
+        },
+        WalletBalance: {
+          type: "object",
+          required: ["teamId", "available", "restricted"],
+          properties: {
+            teamId: { type: "integer" },
+            available: { type: "string", example: "0" },
+            restricted: { type: "string", example: "0" },
+          },
+        },
       },
     },
     paths: {
@@ -489,6 +511,171 @@ export function authOpenApiDocument(): Doc {
             "401": fail("نشست نیست"),
             "403": fail("CSRF رد شد"),
             "503": fail("سرویس امنیتی در دسترس نیست", true),
+          },
+        },
+      },
+      "/api/wallets": {
+        get: {
+          tags: ["Wallet"],
+          summary: "فهرست کیف‌پول‌ها",
+          security: session,
+          responses: {
+            "200": ok(
+              { type: "object", required: ["wallets"], properties: { wallets: { type: "array", items: { $ref: "#/components/schemas/Wallet" } } } },
+              "کیف‌پول‌های عضویت فعال",
+            ),
+            "401": fail("نشست نیست"),
+          },
+        },
+        post: {
+          tags: ["Wallet"],
+          summary: "ساخت کیف‌پول",
+          security: sessionAndCsrf,
+          requestBody: jsonBody({
+            type: "object",
+            required: ["displayName"],
+            properties: { displayName: { type: "string", minLength: 1, maxLength: 120 } },
+          }),
+          responses: {
+            "201": ok({ type: "object", required: ["wallet"], properties: { wallet: { $ref: "#/components/schemas/Wallet" } } }, "کیف ساخته شد"),
+            "400": fail("ورودی نامعتبر"),
+            "401": fail("نشست نیست"),
+            "403": fail("CSRF رد شد"),
+          },
+        },
+      },
+      "/api/wallets/{id}": {
+        get: {
+          tags: ["Wallet"],
+          summary: "موجودی کیف‌پول",
+          security: session,
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+          responses: {
+            "200": ok(
+              { type: "object", required: ["balance"], properties: { balance: { $ref: "#/components/schemas/WalletBalance" } } },
+              "آخرین available_balance_after",
+            ),
+            "401": fail("نشست نیست"),
+            "404": fail("کیف پیدا نشد"),
+          },
+        },
+      },
+      "/api/wallets/{id}/transactions": {
+        get: {
+          tags: ["Wallet"],
+          summary: "دفترکل کیف‌پول",
+          security: session,
+          parameters: [
+            { name: "id", in: "path", required: true, schema: { type: "integer" } },
+            { name: "limit", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 100 } },
+          ],
+          responses: {
+            "200": ok({ type: "object", required: ["transactions"], properties: { transactions: { type: "array" } } }, "ردیف‌های جدیدتر اول"),
+            "401": fail("نشست نیست"),
+            "404": fail("کیف پیدا نشد"),
+          },
+        },
+      },
+      "/api/wallets/{id}/refunds": {
+        get: {
+          tags: ["Wallet"],
+          summary: "فهرست درخواست بازپرداخت",
+          security: session,
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+          responses: {
+            "200": ok({ type: "object", required: ["refunds"], properties: { refunds: { type: "array" } } }, "کارت ماسک‌شده"),
+            "401": fail("نشست نیست"),
+            "403": fail("مالک نیست"),
+          },
+        },
+        post: {
+          tags: ["Wallet"],
+          summary: "درخواست بازپرداخت دستی",
+          security: sessionAndCsrf,
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+          requestBody: jsonBody({
+            type: "object",
+            required: ["transactionId", "cardNumber"],
+            properties: {
+              transactionId: { type: "integer" },
+              cardNumber: { type: "string", pattern: "^\\d{16}$" },
+            },
+          }),
+          responses: {
+            "201": ok({ type: "object", required: ["refund"], properties: { refund: { type: "object" } } }, "درخواست ثبت شد"),
+            "400": fail("کارت یا ورودی نامعتبر"),
+            "401": fail("نشست نیست"),
+            "403": fail("CSRF یا مالک نبودن"),
+            "409": fail("قبلاً ثبت شده یا تراکنش مجاز نیست"),
+          },
+        },
+      },
+      "/api/payments/zarinpal/initiate": {
+        post: {
+          tags: ["Payment"],
+          summary: "شروع شارژ زرین‌پال",
+          security: sessionAndCsrf,
+          requestBody: jsonBody({
+            type: "object",
+            required: ["amount", "description"],
+            properties: {
+              amount: { type: "integer", minimum: 1000, description: "مبلغ به ریال" },
+              description: { type: "string", maxLength: 500 },
+              teamId: { type: "integer" },
+            },
+          }),
+          responses: {
+            "200": ok(
+              {
+                type: "object",
+                required: ["attemptId", "paymentUrl"],
+                properties: { attemptId: { type: "integer" }, paymentUrl: { type: "string" } },
+              },
+              "آدرس StartPay",
+            ),
+            "400": fail("مبلغ یا توضیح نامعتبر"),
+            "401": fail("نشست نیست"),
+            "403": fail("CSRF یا مالک نبودن کیف"),
+            "429": fail("محدودیت نرخ", true),
+            "502": fail("درگاه رد کرد"),
+            "503": fail("درگاه در دسترس نیست", true),
+          },
+        },
+      },
+      "/api/payments/zarinpal/reverse": {
+        post: {
+          tags: ["Payment"],
+          summary: "برگشت شارژ تا ۳۰ دقیقه",
+          security: sessionAndCsrf,
+          requestBody: jsonBody({
+            type: "object",
+            required: ["transactionId"],
+            properties: { transactionId: { type: "integer" } },
+          }),
+          responses: {
+            "200": ok(
+              { type: "object", required: ["reversed", "pending"], properties: { reversed: { type: "boolean" }, pending: { type: "boolean" } } },
+              "ریورس انجام شد یا در انتظار ماند",
+            ),
+            "401": fail("نشست نیست"),
+            "403": fail("CSRF یا مالک نبودن"),
+            "409": fail("مجاز نیست، موجودی کافی نیست، یا قبلاً برگشت خورده"),
+            "502": fail("درگاه رد کرد"),
+          },
+        },
+      },
+      "/api/payment/callback/zarinpal": {
+        get: {
+          tags: ["Payment"],
+          summary: "بازگشت از زرین‌پال",
+          parameters: [
+            { name: "Authority", in: "query", schema: { type: "string" } },
+            { name: "Status", in: "query", schema: { type: "string" } },
+            { name: "sig", in: "query", schema: { type: "string" } },
+          ],
+          responses: {
+            "302": { description: "ریدایرکت به APP_URL با payment و code" },
+            "429": fail("محدودیت نرخ", true),
           },
         },
       },

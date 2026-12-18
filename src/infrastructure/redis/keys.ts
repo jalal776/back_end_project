@@ -15,4 +15,6 @@ export const redisKeys = {
   passwordLockIp: (ip: string) => `auth:pw-lock-ip:${ip}`,
   passwordLevel: (phone: string) => `auth:pw-level:${phone}`,
   reset: (hash: string) => `auth:reset:${hash}`,
+  paymentInitiate: (userId: number) => `pay:init:${userId}`,
+  paymentCallback: (ip: string) => `pay:cb:${ip}`,
 };

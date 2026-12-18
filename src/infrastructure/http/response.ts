@@ -2,9 +2,16 @@ import { Prisma } from "@/generated/prisma/client";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { AuthError } from "@/domain/errors/auth-error";
+import { WalletError } from "@/domain/errors/wallet-error";
 import { alert } from "@/infrastructure/alert";
 import { writeAudit } from "@/infrastructure/audit/audit-logger";
 import { getPrisma } from "@/infrastructure/db/prisma";
+
+type CodedError = {
+  code: string;
+  status: number;
+  retryAfterSeconds: number | null;
+};
 
 // why: clients branch on a stable code and never receive a server sentence or stack.
 export function jsonOk(data: unknown, status: number = 200): NextResponse {
@@ -12,7 +19,7 @@ export function jsonOk(data: unknown, status: number = 200): NextResponse {
 }
 
 // why: 503 answers always carry Retry-After when we know the caller should wait.
-export function jsonError(error: AuthError): NextResponse {
+export function jsonError(error: CodedError): NextResponse {
   const response = NextResponse.json({ success: false, code: error.code }, { status: error.status });
   if (error.retryAfterSeconds) {
     response.headers.set("Retry-After", String(error.retryAfterSeconds));
@@ -32,6 +39,7 @@ export function isDatabaseUnavailable(error: unknown): boolean {
 // why: unexpected failures stay in server logs and become a code-only 500.
 export async function toErrorResponse(request: Request, error: unknown): Promise<NextResponse> {
   if (error instanceof ZodError) return jsonError(new AuthError("INVALID_INPUT"));
+  if (error instanceof WalletError) return jsonError(error);
   if (error instanceof AuthError) {
     if (error.code === "CSRF_REJECTED" || error.code === "SERVICE_UNAVAILABLE") {
       alert(`auth.${error.code.toLowerCase()}`, { path: new URL(request.url).pathname });
