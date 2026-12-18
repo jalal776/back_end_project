@@ -48,6 +48,10 @@ describe.skipIf(!dockerUp())("auth flows against PostgreSQL and Redis", () => {
     process.env = { ...process.env, NODE_ENV: "test" };
     process.env.SMS_PROVIDER_DRIVER = "mock";
     process.env.CAPTCHA_ENABLED = "false";
+    process.env.ZARINPAL_MERCHANT_ID = "00000000-0000-4000-8000-000000000000";
+    process.env.ZARINPAL_SANDBOX = "true";
+    process.env.PAYMENT_CALLBACK_HMAC_SECRET = "p".repeat(40);
+    process.env.PAYMENT_CALLBACK_BASE_URL = "http://localhost:3000";
     resetEnvCache();
     execSync("npx prisma migrate deploy", { stdio: "inherit", env: process.env });
     const databaseUrl = process.env.DATABASE_URL;
@@ -177,5 +181,12 @@ function env(): Env {
     CAPTCHA_ENABLED: false,
     TURNSTILE_SECRET_KEY: "",
     TURNSTILE_SITE_KEY: "",
+    ZARINPAL_MERCHANT_ID: "00000000-0000-4000-8000-000000000000",
+    ZARINPAL_SANDBOX: true,
+    PAYMENT_CALLBACK_HMAC_SECRET: "p".repeat(40),
+    PAYMENT_CALLBACK_BASE_URL: "http://localhost:3000",
+    PAYMENT_INITIATE_MAX_PER_WINDOW: 10,
+    PAYMENT_CALLBACK_MAX_PER_WINDOW: 60,
+    PAYMENT_RATE_WINDOW_SECONDS: 900,
   };
 }

@@ -95,10 +95,15 @@ describe("csrf and secrets", () => {
       SESSION_HMAC_SECRET: "s".repeat(32),
       CSRF_SIGNING_SECRET: "c".repeat(32),
       OTP_HMAC_SECRET: "o".repeat(32),
+      ZARINPAL_MERCHANT_ID: "00000000-0000-4000-8000-000000000000",
+      PAYMENT_CALLBACK_HMAC_SECRET: "p".repeat(32),
+      PAYMENT_CALLBACK_BASE_URL: "http://localhost:3000",
     };
     expect(parseEnv(base).CAPTCHA_ENABLED).toBe(false);
+    expect(parseEnv(base).ZARINPAL_SANDBOX).toBe(true);
     expect(() => parseEnv({ ...base, CSRF_SIGNING_SECRET: base.SESSION_HMAC_SECRET })).toThrow(/distinct/);
     expect(() => parseEnv({ ...base, NODE_ENV: "production", SMS_PROVIDER_DRIVER: "mock" })).toThrow(/Mock SMS/);
+    expect(() => parseEnv({ ...base, NODE_ENV: "production", SMS_PROVIDER_DRIVER: "http", SMS_PROVIDER_BASE_URL: "http://sms", SMS_PROVIDER_API_KEY: "k", SMS_SENDER_NUMBER: "1000" })).toThrow(/ZARINPAL_SANDBOX/);
   });
 
   it("allows only the configured application origin", () => {

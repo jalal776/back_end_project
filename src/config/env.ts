@@ -61,15 +61,26 @@ const envSchema = z
     CAPTCHA_ENABLED: z.enum(["true", "false"]).optional(),
     TURNSTILE_SECRET_KEY: z.string().optional().default(""),
     TURNSTILE_SITE_KEY: z.string().optional().default(""),
+    ZARINPAL_MERCHANT_ID: z.string().uuid(),
+    ZARINPAL_SANDBOX: z.enum(["true", "false"]).optional(),
+    PAYMENT_CALLBACK_HMAC_SECRET: secretSchema,
+    PAYMENT_CALLBACK_BASE_URL: z.string().url(),
+    PAYMENT_INITIATE_MAX_PER_WINDOW: intField(10, 1, 100),
+    PAYMENT_CALLBACK_MAX_PER_WINDOW: intField(60, 1, 1_000),
+    PAYMENT_RATE_WINDOW_SECONDS: intField(900, 60, 86_400),
   })
   .superRefine((value, ctx) => {
     const secrets = new Set([
       value.SESSION_HMAC_SECRET,
       value.CSRF_SIGNING_SECRET,
       value.OTP_HMAC_SECRET,
+      value.PAYMENT_CALLBACK_HMAC_SECRET,
     ]);
-    if (secrets.size !== 3) {
+    if (secrets.size !== 4) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Auth secrets must be distinct" });
+    }
+    if (value.NODE_ENV === "production" && value.ZARINPAL_SANDBOX === undefined) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "ZARINPAL_SANDBOX must be true or false in production" });
     }
     if (value.NODE_ENV === "production" && value.SMS_PROVIDER_DRIVER === "mock") {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Mock SMS is blocked in production" });
@@ -82,7 +93,10 @@ const envSchema = z
   });
 
 type ParsedEnv = z.infer<typeof envSchema>;
-export type Env = Omit<ParsedEnv, "CAPTCHA_ENABLED"> & { CAPTCHA_ENABLED: boolean };
+export type Env = Omit<ParsedEnv, "CAPTCHA_ENABLED" | "ZARINPAL_SANDBOX"> & {
+  CAPTCHA_ENABLED: boolean;
+  ZARINPAL_SANDBOX: boolean;
+};
 
 let cached: Env | null = null;
 
@@ -96,10 +110,12 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
   const captchaDefault = parsed.data.NODE_ENV === "production";
   const captchaEnabled =
     parsed.data.CAPTCHA_ENABLED === undefined ? captchaDefault : parsed.data.CAPTCHA_ENABLED === "true";
+  const sandboxEnabled = parsed.data.ZARINPAL_SANDBOX === undefined ? true : parsed.data.ZARINPAL_SANDBOX === "true";
   return {
     ...parsed.data,
     TRUSTED_PROXY_IP_HEADER: parsed.data.TRUSTED_PROXY_IP_HEADER.toLowerCase(),
     CAPTCHA_ENABLED: captchaEnabled,
+    ZARINPAL_SANDBOX: sandboxEnabled,
   };
 }
 

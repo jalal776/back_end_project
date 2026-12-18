@@ -6,7 +6,7 @@ const page = `<!DOCTYPE html>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Auth API</title>
+    <title>Auth and Wallet API</title>
     <link rel="stylesheet" href="/swagger/swagger-ui.css" />
     <style>
       .swagger-ui .info .description,

@@ -20,10 +20,17 @@ const paths = [
   "/api/auth/password/reset",
   "/api/auth/password/prompt-dismiss",
   "/api/auth/profile",
+  "/api/wallets",
+  "/api/wallets/{id}",
+  "/api/wallets/{id}/transactions",
+  "/api/wallets/{id}/refunds",
+  "/api/payments/zarinpal/initiate",
+  "/api/payments/zarinpal/reverse",
+  "/api/payment/callback/zarinpal",
 ];
 
 describe("openapi", () => {
-  it("lists every auth route", () => {
+  it("lists every auth and wallet route", () => {
     const document = authOpenApiDocument() as { paths: Record<string, unknown> };
     expect(Object.keys(document.paths).sort()).toEqual([...paths].sort());
   });
