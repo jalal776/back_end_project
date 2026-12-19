@@ -1,3 +1,5 @@
+import { docsAreEnabled, docsDisabledResponse } from "@/infrastructure/http/docs-access";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -44,6 +46,7 @@ const page = `<!DOCTYPE html>
 
 // why: the docs page is a route handler so the Persian RTL layout does not wrap Swagger UI.
 export function GET() {
+  if (!docsAreEnabled()) return docsDisabledResponse();
   return new Response(page, {
     headers: { "content-type": "text/html; charset=utf-8" },
   });

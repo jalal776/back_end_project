@@ -57,13 +57,13 @@ export function toTransactionView(row: Transaction): TransactionView {
 }
 
 // why: refund lists never return the full destination card.
-export function toRefundView(row: RefundRequest): RefundView {
+export function toRefundView(row: RefundRequest, cardNumber: string): RefundView {
   return {
     id: row.id,
     transactionId: row.transactionId,
     amount: rialsToJson(row.amount),
     status: row.status,
-    cardNumber: maskCardNumber(row.cardNumber),
+    cardNumber: maskCardNumber(cardNumber),
     createdAt: row.createdAt.toISOString(),
   };
 }

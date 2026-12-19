@@ -16,7 +16,7 @@ export async function GET(request: Request) {
       authority: url.searchParams.get("Authority"),
       status: url.searchParams.get("Status"),
       signature: url.searchParams.get("sig"),
-      ip: requestIp(request, deps.env.TRUSTED_PROXY_IP_HEADER),
+      ip: requestIp(request, deps.env),
     });
     const redirectTo = new URL(deps.env.APP_URL);
     redirectTo.searchParams.set("payment", outcome.payment);

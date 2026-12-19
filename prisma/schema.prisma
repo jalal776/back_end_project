@@ -274,7 +274,7 @@ model RefundRequest {
   initiatorId   Int          @map("initiator_id")
   teamId        Int          @map("team_id")
   transactionId Int          @unique @map("transaction_id")
-  cardNumber    String       @map("card_number") @db.Char(16)
+  cardNumber    String       @map("card_number") @db.VarChar(255)
   amount        BigInt
   status        RefundStatus @default(pending)
   metadata      Json?        @map("metadata") @db.JsonB

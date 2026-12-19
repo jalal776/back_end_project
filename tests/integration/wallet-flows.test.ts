@@ -59,6 +59,7 @@ describe.skipIf(!dockerUp())("wallet flows against PostgreSQL and Redis", () => 
     process.env.ZARINPAL_MERCHANT_ID = "00000000-0000-4000-8000-000000000000";
     process.env.ZARINPAL_SANDBOX = "true";
     process.env.PAYMENT_CALLBACK_HMAC_SECRET = "p".repeat(40);
+    process.env.REFUND_CARD_SECRET = "r".repeat(40);
     process.env.PAYMENT_CALLBACK_BASE_URL = "http://localhost:3000";
     resetEnvCache();
     execSync(`"${process.execPath}" ./node_modules/prisma/build/index.js migrate deploy`, {
@@ -257,6 +258,9 @@ describe.skipIf(!dockerUp())("wallet flows against PostgreSQL and Redis", () => 
       cardNumber: "5022291234565995",
     });
     expect(refund.cardNumber).toBe("502229******5995");
+    const stored = await prisma.refundRequest.findFirstOrThrow({ where: { transactionId: creditId } });
+    expect(stored.cardNumber).not.toBe("5022291234565995");
+    expect(stored.cardNumber.includes("5022291234565995")).toBe(false);
     expect((await listRefundRequests(deps(), { userId: owner.id, teamId: wallet.id }))[0]?.cardNumber).toBe(
       "502229******5995",
     );
@@ -335,6 +339,8 @@ function env(): Env {
     APP_URL: "http://localhost:3000",
     NODE_ENV: "test",
     TRUSTED_PROXY_IP_HEADER: "x-real-ip",
+    TRUSTED_PROXY_SECRET: "",
+    DOCS_ENABLED: true,
     OTP_TTL_SECONDS: 120,
     OTP_RESEND_COOLDOWN_SECONDS: 0,
     OTP_MAX_ATTEMPTS: 5,
@@ -363,6 +369,7 @@ function env(): Env {
     ZARINPAL_MERCHANT_ID: "00000000-0000-4000-8000-000000000000",
     ZARINPAL_SANDBOX: true,
     PAYMENT_CALLBACK_HMAC_SECRET: "p".repeat(40),
+    REFUND_CARD_SECRET: "r".repeat(40),
     PAYMENT_CALLBACK_BASE_URL: "http://localhost:3000",
     PAYMENT_INITIATE_MAX_PER_WINDOW: 10,
     PAYMENT_CALLBACK_MAX_PER_WINDOW: 60,

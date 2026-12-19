@@ -1,5 +1,6 @@
 import { WalletError } from "@/domain/errors/wallet-error";
 import { assertCardNumber } from "@/domain/wallet/card";
+import { decryptCardNumber, encryptCardNumber } from "@/infrastructure/crypto/card-cipher";
 import { isUniqueViolation } from "@/application/auth/accounts";
 import { requireOwner } from "@/application/wallet/access";
 import type { WalletDeps } from "@/application/wallet/deps";
@@ -22,19 +23,19 @@ export async function createRefundRequest(
         initiatorId: input.userId,
         teamId: input.teamId,
         transactionId: credit.id,
-        cardNumber,
+        cardNumber: encryptCardNumber(deps.env.REFUND_CARD_SECRET, cardNumber),
         amount: credit.amount,
         status: "pending",
       },
     });
-    return toRefundView(created);
+    return toRefundView(created, cardNumber);
   } catch (error) {
     if (isUniqueViolation(error)) throw new WalletError("ALREADY_REFUNDED");
     throw error;
   }
 }
 
-// why: owners list refund requests with a masked card, never the stored 16 digits.
+// why: owners list refund requests with a masked card, never the stored ciphertext.
 export async function listRefundRequests(
   deps: WalletDeps,
   input: { userId: number; teamId: number },
@@ -44,5 +45,5 @@ export async function listRefundRequests(
     where: { teamId: input.teamId },
     orderBy: { createdAt: "desc" },
   });
-  return rows.map(toRefundView);
+  return rows.map((row) => toRefundView(row, decryptCardNumber(deps.env.REFUND_CARD_SECRET, row.cardNumber)));
 }

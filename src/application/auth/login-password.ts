@@ -2,9 +2,10 @@ import { AuthError } from "@/domain/errors/auth-error";
 import { normalizeIranMobile } from "@/domain/phone/normalize-phone";
 import { writeAudit } from "@/infrastructure/audit/audit-logger";
 import { hashPassword, verifyDummyPassword, verifyPassword } from "@/infrastructure/crypto/password-hasher";
-import { assertPasswordUnlocked, clearPasswordFailures, recordPasswordFailure } from "@/infrastructure/redis/rate-limit";
+import { assertPasswordUnlocked, clearPasswordFailures } from "@/infrastructure/redis/rate-limit";
 import { argonParams, type AuthDeps } from "@/application/auth/deps";
 import { assertAccountActive } from "@/application/auth/accounts";
+import { notePasswordFailure } from "@/application/auth/password-failures";
 import { toPublicUser, type PublicUser } from "@/application/auth/public-user";
 import { openSession } from "@/application/auth/sessions";
 import { loadCommonPasswords } from "@/domain/password/common-passwords";
@@ -26,12 +27,24 @@ export async function loginWithPassword(
   const user = await deps.prisma.user.findUnique({ where: { phone } });
   if (!user || !user.passwordHash) {
     await verifyDummyPassword(input.password, argonParams(deps.env));
-    await notePasswordFailure(deps, { phone, ip: input.ip, userId: user?.id ?? null, userAgent: input.userAgent });
-    throw new AuthError(user && !user.passwordHash ? "PASSWORD_LOGIN_UNAVAILABLE" : "INVALID_CREDENTIALS");
+    await notePasswordFailure(deps, {
+      phone,
+      ip: input.ip,
+      userId: user?.id ?? null,
+      userAgent: input.userAgent,
+      eventType: "LOGIN_PASSWORD_FAILED",
+    });
+    throw new AuthError("INVALID_CREDENTIALS");
   }
   const matches = await verifyPassword(user.passwordHash, input.password);
   if (!matches) {
-    await notePasswordFailure(deps, { phone, ip: input.ip, userId: user.id, userAgent: input.userAgent });
+    await notePasswordFailure(deps, {
+      phone,
+      ip: input.ip,
+      userId: user.id,
+      userAgent: input.userAgent,
+      eventType: "LOGIN_PASSWORD_FAILED",
+    });
     throw new AuthError("INVALID_CREDENTIALS");
   }
   try {
@@ -80,25 +93,4 @@ export async function setInitialPassword(
   });
   if (updated.count !== 1) throw new AuthError("PASSWORD_ALREADY_SET");
   await writeAudit(deps.prisma, { userId: input.userId, eventType: "PASSWORD_SET" });
-}
-
-// why: failed password attempts share one counter so the lockout cannot be skipped by switching messages.
-async function notePasswordFailure(
-  deps: AuthDeps,
-  input: { phone: string; ip: string; userId: number | null; userAgent: string | null },
-): Promise<void> {
-  await recordPasswordFailure(deps.redis, {
-    phone: input.phone,
-    ip: input.ip,
-    phoneMax: deps.env.PASSWORD_FAIL_MAX_PER_PHONE,
-    ipMax: deps.env.PASSWORD_FAIL_MAX_PER_IP,
-    windowSeconds: deps.env.PASSWORD_FAIL_WINDOW_SECONDS,
-  });
-  await writeAudit(deps.prisma, {
-    userId: input.userId,
-    eventType: "LOGIN_PASSWORD_FAILED",
-    ipAddress: input.ip,
-    userAgent: input.userAgent,
-    metadata: { phone: input.phone },
-  });
 }

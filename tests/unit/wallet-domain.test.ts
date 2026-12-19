@@ -8,6 +8,7 @@ import { assertDescription } from "@/domain/wallet/description";
 import { isReverseWindowOpen } from "@/domain/wallet/reverse-window";
 import { canCredit, canMarkFailed, canReverse } from "@/domain/wallet/attempt-status";
 import { signCallback, verifyCallbackSignature } from "@/infrastructure/crypto/callback-hmac";
+import { decryptCardNumber, encryptCardNumber } from "@/infrastructure/crypto/card-cipher";
 
 const secret = "p".repeat(32);
 
@@ -38,6 +39,16 @@ describe("authority, card, and reverse window", () => {
     expect(assertCardNumber("5022291234565995")).toBe("5022291234565995");
     expect(maskCardNumber("5022291234565995")).toBe("502229******5995");
     expect(() => assertCardNumber("502229123456")).toThrow(WalletError);
+  });
+
+  it("encrypts a refund card and still reads a legacy 16-digit row", () => {
+    const secret = "r".repeat(32);
+    const stored = encryptCardNumber(secret, "5022291234565995");
+    expect(stored.startsWith("v1.")).toBe(true);
+    expect(stored.includes("5022291234565995")).toBe(false);
+    expect(decryptCardNumber(secret, stored)).toBe("5022291234565995");
+    expect(decryptCardNumber(secret, "5022291234565995")).toBe("5022291234565995");
+    expect(() => decryptCardNumber("x".repeat(32), stored)).toThrow();
   });
 
   it("closes reverse after 30 minutes", () => {

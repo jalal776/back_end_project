@@ -1,6 +1,6 @@
 import { WalletError } from "@/domain/errors/wallet-error";
 
-// why: a refund destination is stored as 16 digits and never as a formatted PAN.
+// why: a refund destination is accepted as 16 digits and never as a formatted PAN.
 export function assertCardNumber(value: string): string {
   if (!/^\d{16}$/.test(value)) throw new WalletError("CARD_INVALID");
   return value;
