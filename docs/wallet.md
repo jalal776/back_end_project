@@ -17,6 +17,8 @@
 
 `{PAYMENT_CALLBACK_BASE_URL}/api/payment/callback/zarinpal?sig=...`
 
+زرین‌پال کال‌بک را با GET برمی‌گرداند، بنابراین `sig` در query string است. لاگ دسترسی نباید query string این مسیر را نگه دارد. پاسخ‌ها `Referrer-Policy: no-referrer` دارند.
+
 بعد از پرداخت، مرورگر به `APP_URL` با `payment=success|failed` و `code` برمی‌گردد.
 
 ## cutover
@@ -32,7 +34,7 @@
 
 ## کلیدها
 
-`PAYMENT_CALLBACK_HMAC_SECRET` باید حداقل ۳۲ کاراکتر باشد و با secretهای نشست، CSRF و OTP فرق کند. در ریپو commit نشود.
+`PAYMENT_CALLBACK_HMAC_SECRET` و `REFUND_CARD_SECRET` باید حداقل ۳۲ کاراکتر باشند و با بقیه secretها فرق کنند. در ریپو commit نشوند.
 
 ## بازیابی کال‌بک
 
@@ -48,4 +50,4 @@ npm run reconcile:payments
 
 Reverse فقط برای `gateway_credit` موفق، تا ۳۰ دقیقه، و فقط توسط owner همان کیف است. ردیف credit پاک نمی‌شود؛ یک ردیف `reverse` منفی اضافه می‌شود.
 
-Refund دستی یک ردیف `refund_requests` است، نه شارژ دوباره. شماره کارت ۱۶ رقمی ذخیره می‌شود و در فهرست فقط ۶ رقم اول و ۴ رقم آخر دیده می‌شود.
+Refund دستی یک ردیف `refund_requests` است، نه شارژ دوباره. شماره کارت با AES-256-GCM و `REFUND_CARD_SECRET` ذخیره می‌شود و در فهرست فقط ۶ رقم اول و ۴ رقم آخر دیده می‌شود. ردیف‌های قدیمی ۱۶ رقمی هنوز خوانده می‌شوند.

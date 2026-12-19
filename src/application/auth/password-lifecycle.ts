@@ -7,10 +7,12 @@ import { hmacSha256Hex } from "@/infrastructure/crypto/hmac";
 import { hashPassword, verifyPassword } from "@/infrastructure/crypto/password-hasher";
 import { randomToken } from "@/infrastructure/crypto/random";
 import { consumeResetToken, saveResetToken } from "@/infrastructure/redis/reset-store";
+import { assertPasswordUnlocked, clearPasswordFailures } from "@/infrastructure/redis/rate-limit";
 import { assertAccountActive } from "@/application/auth/accounts";
 import { argonParams, type AuthDeps } from "@/application/auth/deps";
 import { consumeOtpOrThrow, issueOtp } from "@/application/auth/otp-flow";
 import { setInitialPassword } from "@/application/auth/login-password";
+import { notePasswordFailure } from "@/application/auth/password-failures";
 import {
   assertFresh,
   revokeEverySession,
@@ -34,8 +36,19 @@ export async function changePassword(
   input: { current: CurrentSession; currentPassword: string; newPassword: string; ip: string; userAgent: string | null },
 ): Promise<{ token: string }> {
   if (!input.current.user.passwordHash) throw new AuthError("PASSWORD_LOGIN_UNAVAILABLE");
+  await assertPasswordUnlocked(deps.redis, { phone: input.current.user.phone, ip: input.ip });
   const matches = await verifyPassword(input.current.user.passwordHash, input.currentPassword);
-  if (!matches) throw new AuthError("CURRENT_PASSWORD_INVALID");
+  if (!matches) {
+    await notePasswordFailure(deps, {
+      phone: input.current.user.phone,
+      ip: input.ip,
+      userId: input.current.user.id,
+      userAgent: input.userAgent,
+      eventType: "LOGIN_PASSWORD_FAILED",
+    });
+    throw new AuthError("CURRENT_PASSWORD_INVALID");
+  }
+  await clearPasswordFailures(deps.redis, input.current.user.phone);
   assertPasswordAllowed(input.newPassword, loadCommonPasswords());
   const passwordHash = await hashPassword(input.newPassword, argonParams(deps.env));
   await deps.prisma.user.update({ where: { id: input.current.user.id }, data: { passwordHash } });

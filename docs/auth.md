@@ -5,14 +5,14 @@
 ## راه‌اندازی محلی
 
 1. `docker compose up -d` برای PostgreSQL 18.4 و Redis 8. هر دو فقط روی `127.0.0.1` گوش می‌دهند.
-2. `.env.example` را به `.env` کپی کنید و سه secret را جداگانه بسازید:
+2. `.env.example` را به `.env` کپی کنید و secretها را جداگانه بسازید:
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 ```
 
 3. `npm install`، سپس `npx prisma generate` و `npx prisma migrate deploy`.
-4. `npm run dev`. در حالت توسعه درایور SMS برابر `mock` است و کد را در لاگ سرور چاپ می‌کند. این درایور در `NODE_ENV=production` اصلاً ساخته نمی‌شود.
+4. `npm run dev`. در حالت توسعه درایور SMS برابر `mock` است و کد را در لاگ سرور چاپ می‌کند. این درایور در `NODE_ENV=production` اصلاً ساخته نمی‌شود. در تست، کد فقط در حافظه می‌ماند و در لاگ نوشته نمی‌شود.
 
 ## مهاجرت
 
@@ -23,8 +23,11 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 - `SESSION_HMAC_SECRET`: فقط HMAC توکن نشست. با چرخش، همه نشست‌های فعال بی‌اعتبار می‌شوند چون هش کوکی دیگر پیدا نمی‌شود. کاربران باید دوباره وارد شوند.
 - `CSRF_SIGNING_SECRET`: فقط امضای CSRF. با چرخش، توکن‌های باز بی‌اعتبار می‌شوند. یک بار تازه کردن صفحه توکن جدید می‌گیرد. نشست‌ها می‌مانند.
 - `OTP_HMAC_SECRET`: کدهای OTP و توکن بازیابی باز بی‌اعتبار می‌شوند. نشست‌ها می‌مانند.
+- `PAYMENT_CALLBACK_HMAC_SECRET`: امضای کال‌بک زرین‌پال.
+- `REFUND_CARD_SECRET`: رمزنگاری شماره کارت بازپرداخت. با چرخش، ردیف‌های قبلی دیگر باز نمی‌شوند مگر با کلید قبلی.
+- `TRUSTED_PROXY_SECRET`: در production اجباری است. فقط پروکسی که هدر `X-Proxy-Auth` را با همین مقدار می‌فرستد می‌تواند IP کلاینت را تعیین کند.
 
-این سه مقدار باید مستقل باشند. یکی را برای کار دیگری استفاده نکنید. هیچ‌کدام نباید با پیشوند `NEXT_PUBLIC_` به مرورگر بروند.
+این مقدارها باید مستقل باشند. یکی را برای کار دیگری استفاده نکنید. هیچ‌کدام نباید با پیشوند `NEXT_PUBLIC_` به مرورگر بروند.
 
 ## پیامک
 
@@ -49,12 +52,15 @@ server {
     proxy_pass http://127.0.0.1:3000;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Proxy-Auth "همان مقدار TRUSTED_PROXY_SECRET";
     proxy_set_header X-Forwarded-Proto $scheme;
   }
 }
 ```
 
-`TRUSTED_PROXY_IP_HEADER` باید همان هدری باشد که Nginx خودش می‌نویسد، پیش‌فرض `x-real-ip`. هدرهای دیگر مثل `X-Forwarded-For` خوانده نمی‌شوند.
+`TRUSTED_PROXY_IP_HEADER` باید همان هدری باشد که Nginx خودش می‌نویسد، پیش‌فرض `x-real-ip`. هدرهای دیگر مثل `X-Forwarded-For` خوانده نمی‌شوند. اگر `TRUSTED_PROXY_SECRET` تنظیم شده باشد، بدون `X-Proxy-Auth` درست، IP برابر `unknown` می‌شود. در development اگر secret خالی باشد، هدر IP مستقیم پذیرفته می‌شود.
+
+`/docs` و `/api/openapi` در production پیش‌فرض خاموش‌اند. برای باز کردن موقت `DOCS_ENABLED=true` بگذارید.
 
 Redis باید AOF و `maxmemory-policy noeviction` داشته باشد. PostgreSQL و Redis فقط روی شبکه داخلی.
 
@@ -104,7 +110,10 @@ pg_restore --clean --if-exists --dbname "$DATABASE_URL" /var/backups/auth-YYYY-M
 
 ## چک‌لیست امنیت
 
-- سه secret جدا و طولانی هستند و مقدار نمونه `replace-with-` در production رد می‌شود.
+- secretها جدا و طولانی هستند و مقدار نمونه `replace-with-` در production رد می‌شود.
+- ورود با رمز برای شماره ناموجود، حساب بدون رمز، و رمز غلط همان `INVALID_CREDENTIALS` را برمی‌گرداند.
+- تلاش ناموفق رمز در ورود، تغییر رمز، و step-up رمز روی یک شمارنده قفل حساب می‌شود.
+- بدنه JSON حداکثر ۱۶ کیلوبایت است.
 - رمز با Argon2id ذخیره می‌شود. OTP، توکن نشست و توکن بازیابی فقط به‌صورت HMAC در Redis هستند.
 - شماره در ممیزی ماسک می‌شود.
 - محدودیت نرخ و نشست در Redis است، نه در حافظه پروسه.

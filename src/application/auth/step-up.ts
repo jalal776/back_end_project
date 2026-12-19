@@ -1,8 +1,10 @@
 import { AuthError } from "@/domain/errors/auth-error";
 import { writeAudit } from "@/infrastructure/audit/audit-logger";
 import { verifyPassword } from "@/infrastructure/crypto/password-hasher";
+import { assertPasswordUnlocked, clearPasswordFailures } from "@/infrastructure/redis/rate-limit";
 import type { AuthDeps } from "@/application/auth/deps";
 import { consumeOtpOrThrow, issueOtp } from "@/application/auth/otp-flow";
+import { notePasswordFailure } from "@/application/auth/password-failures";
 import { rotateSessionToken, type CurrentSession } from "@/application/auth/sessions";
 
 // why: step-up always uses the account phone, never a number supplied by the browser.
@@ -37,16 +39,19 @@ export async function verifyStepUp(
 ): Promise<{ token: string }> {
   if (input.method === "password") {
     if (!input.current.user.passwordHash || !input.password) throw new AuthError("PASSWORD_LOGIN_UNAVAILABLE");
+    await assertPasswordUnlocked(deps.redis, { phone: input.current.user.phone, ip: input.ip });
     const matches = await verifyPassword(input.current.user.passwordHash, input.password);
     if (!matches) {
-      await writeAudit(deps.prisma, {
+      await notePasswordFailure(deps, {
+        phone: input.current.user.phone,
+        ip: input.ip,
         userId: input.current.user.id,
-        eventType: "STEP_UP_FAILED",
-        ipAddress: input.ip,
         userAgent: input.userAgent,
+        eventType: "STEP_UP_FAILED",
       });
       throw new AuthError("CURRENT_PASSWORD_INVALID");
     }
+    await clearPasswordFailures(deps.redis, input.current.user.phone);
   } else {
     if (!input.code) throw new AuthError("OTP_INVALID");
     await consumeOtpOrThrow(deps, {

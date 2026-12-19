@@ -1,3 +1,5 @@
+# Local development only. Postgres uses the default auth/auth login and Redis has no password.
+# Both ports bind to 127.0.0.1. Do not reuse this file as a production compose stack.
 services:
   postgres:
     image: postgres:18.4

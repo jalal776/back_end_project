@@ -29,7 +29,7 @@ export function beginMutation(request: Request): MutationContext {
   protectMutation(request, deps.env, deps.now().getTime());
   return {
     deps,
-    ip: requestIp(request, deps.env.TRUSTED_PROXY_IP_HEADER),
+    ip: requestIp(request, deps.env),
     userAgent: requestUserAgent(request),
   };
 }

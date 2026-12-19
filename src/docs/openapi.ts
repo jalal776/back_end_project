@@ -190,7 +190,7 @@ export function authOpenApiDocument(): Doc {
         post: {
           tags: ["Login"],
           summary: "ورود با رمز",
-          description: "حساب جدید نمی‌سازد. اگر رمز تنظیم نشده باشد کد PASSWORD_LOGIN_UNAVAILABLE برمی‌گردد.",
+          description: "حساب جدید نمی‌سازد. شماره ناموجود، رمز غلط، یا حساب بدون رمز همگی INVALID_CREDENTIALS برمی‌گردانند.",
           security: csrf,
           requestBody: jsonBody({
             type: "object",
@@ -200,7 +200,7 @@ export function authOpenApiDocument(): Doc {
           responses: {
             "200": ok(loginData(), "کوکی نشست تنظیم می‌شود و shouldShow همیشه false است"),
             "400": fail("ورودی نامعتبر"),
-            "401": fail("رمز نادرست یا ورود با رمز ممکن نیست"),
+            "401": fail("اعتبار ورود نادرست است"),
             "403": fail("CSRF رد شد یا حساب بعد از اثبات هویت مسدود است"),
             "429": fail("محدودیت تلاش", true),
             "503": fail("سرویس امنیتی در دسترس نیست", true),

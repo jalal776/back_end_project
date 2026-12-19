@@ -97,13 +97,57 @@ describe("csrf and secrets", () => {
       OTP_HMAC_SECRET: "o".repeat(32),
       ZARINPAL_MERCHANT_ID: "00000000-0000-4000-8000-000000000000",
       PAYMENT_CALLBACK_HMAC_SECRET: "p".repeat(32),
+      REFUND_CARD_SECRET: "r".repeat(32),
       PAYMENT_CALLBACK_BASE_URL: "http://localhost:3000",
     };
     expect(parseEnv(base).CAPTCHA_ENABLED).toBe(false);
     expect(parseEnv(base).ZARINPAL_SANDBOX).toBe(true);
+    expect(parseEnv(base).DOCS_ENABLED).toBe(true);
     expect(() => parseEnv({ ...base, CSRF_SIGNING_SECRET: base.SESSION_HMAC_SECRET })).toThrow(/distinct/);
-    expect(() => parseEnv({ ...base, NODE_ENV: "production", SMS_PROVIDER_DRIVER: "mock" })).toThrow(/Mock SMS/);
-    expect(() => parseEnv({ ...base, NODE_ENV: "production", SMS_PROVIDER_DRIVER: "http", SMS_PROVIDER_BASE_URL: "http://sms", SMS_PROVIDER_API_KEY: "k", SMS_SENDER_NUMBER: "1000" })).toThrow(/ZARINPAL_SANDBOX/);
+    expect(() => parseEnv({ ...base, REFUND_CARD_SECRET: base.PAYMENT_CALLBACK_HMAC_SECRET })).toThrow(/distinct/);
+    expect(() =>
+      parseEnv({
+        ...base,
+        NODE_ENV: "production",
+        SMS_PROVIDER_DRIVER: "mock",
+        ZARINPAL_SANDBOX: "true",
+        TRUSTED_PROXY_SECRET: "t".repeat(32),
+      }),
+    ).toThrow(/Mock SMS/);
+    expect(() =>
+      parseEnv({
+        ...base,
+        NODE_ENV: "production",
+        SMS_PROVIDER_DRIVER: "http",
+        SMS_PROVIDER_BASE_URL: "http://sms",
+        SMS_PROVIDER_API_KEY: "k",
+        SMS_SENDER_NUMBER: "1000",
+        TRUSTED_PROXY_SECRET: "t".repeat(32),
+      }),
+    ).toThrow(/ZARINPAL_SANDBOX/);
+    expect(() =>
+      parseEnv({
+        ...base,
+        NODE_ENV: "production",
+        SMS_PROVIDER_DRIVER: "http",
+        SMS_PROVIDER_BASE_URL: "http://sms",
+        SMS_PROVIDER_API_KEY: "k",
+        SMS_SENDER_NUMBER: "1000",
+        ZARINPAL_SANDBOX: "false",
+      }),
+    ).toThrow(/TRUSTED_PROXY_SECRET/);
+    expect(
+      parseEnv({
+        ...base,
+        NODE_ENV: "production",
+        SMS_PROVIDER_DRIVER: "http",
+        SMS_PROVIDER_BASE_URL: "http://sms",
+        SMS_PROVIDER_API_KEY: "k",
+        SMS_SENDER_NUMBER: "1000",
+        ZARINPAL_SANDBOX: "false",
+        TRUSTED_PROXY_SECRET: "t".repeat(32),
+      }).DOCS_ENABLED,
+    ).toBe(false);
   });
 
   it("allows only the configured application origin", () => {
