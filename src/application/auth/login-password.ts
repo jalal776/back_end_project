@@ -8,6 +8,7 @@ import { assertAccountActive } from "@/application/auth/accounts";
 import { notePasswordFailure } from "@/application/auth/password-failures";
 import { toPublicUser, type PublicUser } from "@/application/auth/public-user";
 import { openSession } from "@/application/auth/sessions";
+import { ensureReferralCode } from "@/application/referral/codes";
 import { loadCommonPasswords } from "@/domain/password/common-passwords";
 import { assertPasswordAllowed } from "@/domain/password/password-policy";
 
@@ -60,14 +61,15 @@ export async function loginWithPassword(
     throw error;
   }
   await clearPasswordFailures(deps.redis, phone);
+  const ready = await ensureReferralCode(deps, user);
   const opened = await openSession(deps, {
-    userId: user.id,
+    userId: ready.id,
     ipAddress: input.ip,
     userAgent: input.userAgent,
     passwordPromptShown: false,
   });
   await writeAudit(deps.prisma, {
-    userId: user.id,
+    userId: ready.id,
     eventType: "LOGIN_PASSWORD_SUCCESS",
     ipAddress: input.ip,
     userAgent: input.userAgent,
@@ -75,7 +77,7 @@ export async function loginWithPassword(
   });
   return {
     token: opened.token,
-    user: toPublicUser(user),
+    user: toPublicUser(ready),
     passwordPrompt: { shouldShow: false },
   };
 }

@@ -9,7 +9,7 @@ npx prisma migrate deploy
 npm run dev
 ```
 
-سند API در [http://localhost:3000/docs](http://localhost:3000/docs) و JSON آن در `/api/openapi` است.
+سند API در [http://localhost:3000/docs](http://localhost:3000/docs) و JSON آن در `/api/v1/openapi` است. مسیر رسمی APIها `/api/v1/...` است.
 
 PostgreSQL و Redis فقط روی localhost بالا می‌آیند:
 

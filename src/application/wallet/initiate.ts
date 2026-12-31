@@ -1,3 +1,4 @@
+import { apiPath } from "@/config/api";
 import { WalletError } from "@/domain/errors/wallet-error";
 import { parseChargeAmount } from "@/domain/wallet/amount";
 import { authorityMatchesSandbox } from "@/domain/wallet/authority";
@@ -79,7 +80,7 @@ function buildCallbackUrl(
 ): string {
   const signature = signCallback(deps.env.PAYMENT_CALLBACK_HMAC_SECRET, input);
   const base = deps.env.PAYMENT_CALLBACK_BASE_URL.replace(/\/$/, "");
-  return `${base}/api/payment/callback/zarinpal?sig=${encodeURIComponent(signature)}`;
+  return `${base}${apiPath("/payment/callback/zarinpal")}?sig=${encodeURIComponent(signature)}`;
 }
 
 // why: a rejected request must not leave a pending row that could later be credited.

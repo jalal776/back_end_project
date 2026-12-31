@@ -7,6 +7,8 @@ import { assertPasswordAllowed } from "@/domain/password/password-policy";
 import { shouldOfferPasswordPrompt } from "@/domain/prompt/prompt-eligibility";
 import { isVerificationFresh, lockoutSeconds } from "@/domain/session/freshness";
 import { AuthError } from "@/domain/errors/auth-error";
+import { CROCKFORD_ALPHABET, normalizeReferralCode } from "@/domain/referral/invite-code";
+import { randomReferralCode } from "@/infrastructure/crypto/random";
 import { issueCsrfToken, verifyCsrfToken } from "@/infrastructure/crypto/csrf";
 import { hmacSha256Hex } from "@/infrastructure/crypto/hmac";
 import { originAllowed } from "@/infrastructure/crypto/origin";
@@ -154,6 +156,27 @@ describe("csrf and secrets", () => {
     expect(originAllowed("http://localhost:3000", "http://localhost:3000", null)).toBe(true);
     expect(originAllowed("http://localhost:3000", "http://evil.example", null)).toBe(false);
     expect(originAllowed("http://localhost:3000", null, "http://localhost:3000/login")).toBe(true);
+  });
+});
+
+describe("referral invite codes", () => {
+  it("normalizes Crockford aliases and keeps repeated characters", () => {
+    expect(normalizeReferralCode("a1b2c")).toBe("A1B2C");
+    expect(normalizeReferralCode("oil12")).toBe("01112");
+    expect(normalizeReferralCode("AAAAA")).toBe("AAAAA");
+    expect(normalizeReferralCode("12-34A")).toBe("1234A");
+  });
+
+  it("rejects codes outside Crockford Base32 or the wrong length", () => {
+    expect(normalizeReferralCode("UUUUU")).toBeNull();
+    expect(normalizeReferralCode("ABCD")).toBeNull();
+    expect(normalizeReferralCode("ABCDE!")).toBeNull();
+  });
+
+  it("draws five Crockford characters, including repeats", () => {
+    const code = randomReferralCode();
+    expect(code).toHaveLength(5);
+    expect([...code].every((char) => CROCKFORD_ALPHABET.includes(char))).toBe(true);
   });
 });
 

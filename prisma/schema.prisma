@@ -60,9 +60,13 @@ model User {
   passwordHash    String?    @db.VarChar(255)
   fullName        String?    @db.VarChar(120)
   status          UserStatus @default(ACTIVE)
+  referralCode    String?    @unique @db.VarChar(5)
+  referredById    Int?
   createdAt       DateTime   @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime   @updatedAt @db.Timestamptz(3)
 
+  referredBy       User?  @relation("UserReferrals", fields: [referredById], references: [id], onDelete: SetNull)
+  referrals        User[] @relation("UserReferrals")
   authPreference   UserAuthPreference?
   sessions         UserSession[]
   auditLogs        AuthAuditLog[]
@@ -72,6 +76,7 @@ model User {
   refundRequests   RefundRequest[]
 
   @@index([status])
+  @@index([referredById])
   @@map("users")
 }
 

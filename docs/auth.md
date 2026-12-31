@@ -2,6 +2,8 @@
 
 یک حساب با شماره نرمال‌شده `09XXXXXXXXX`. ورود با رمز، یا با کد یکبارمصرف. اگر حسابی نباشد، تأیید OTP یک حساب `ACTIVE` بدون رمز می‌سازد. ورود با رمز هرگز حساب نمی‌سازد.
 
+هر کاربر یک `referralCode` پنج‌کاراکتری از الفبای Crockford Base32 دارد (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`؛ بدون `I` `L` `O` `U`). نویسه تکراری مجاز است. ورودی دعوت حروف کوچک و معادل‌های `I`/`L`→`1` و `O`→`0` را می‌پذیرد. اگر تأیید OTP حساب تازه بسازد و `referralCode` معتبر باشد، `referredById` همان معرف ذخیره می‌شود. حساب موجود معرف را عوض نمی‌کند. `GET /api/v1/referrals` کد خود کاربر، `referredById` و تعداد دعوت‌شده‌ها را برمی‌گرداند. پاداش ریفرال در این مرحله وجود ندارد.
+
 ## راه‌اندازی محلی
 
 1. `docker compose up -d` برای PostgreSQL 18.4 و Redis 8. هر دو فقط روی `127.0.0.1` گوش می‌دهند.
@@ -60,7 +62,7 @@ server {
 
 `TRUSTED_PROXY_IP_HEADER` باید همان هدری باشد که Nginx خودش می‌نویسد، پیش‌فرض `x-real-ip`. هدرهای دیگر مثل `X-Forwarded-For` خوانده نمی‌شوند. اگر `TRUSTED_PROXY_SECRET` تنظیم شده باشد، بدون `X-Proxy-Auth` درست، IP برابر `unknown` می‌شود. در development اگر secret خالی باشد، هدر IP مستقیم پذیرفته می‌شود.
 
-`/docs` و `/api/openapi` در production پیش‌فرض خاموش‌اند. برای باز کردن موقت `DOCS_ENABLED=true` بگذارید.
+`/docs` و `/api/v1/openapi` در production پیش‌فرض خاموش‌اند. برای باز کردن موقت `DOCS_ENABLED=true` بگذارید.
 
 Redis باید AOF و `maxmemory-policy noeviction` داشته باشد. PostgreSQL و Redis فقط روی شبکه داخلی.
 

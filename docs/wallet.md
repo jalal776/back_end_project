@@ -15,7 +15,7 @@
 
 `PAYMENT_CALLBACK_BASE_URL` باید برای زرین‌پال قابل دسترس باشد. در توسعه محلی معمولاً به تونل یا دامنه عمومی نیاز است. کال‌بک:
 
-`{PAYMENT_CALLBACK_BASE_URL}/api/payment/callback/zarinpal?sig=...`
+`{PAYMENT_CALLBACK_BASE_URL}/api/v1/payment/callback/zarinpal?sig=...`
 
 زرین‌پال کال‌بک را با GET برمی‌گرداند، بنابراین `sig` در query string است. لاگ دسترسی نباید query string این مسیر را نگه دارد. پاسخ‌ها `Referrer-Policy: no-referrer` دارند.
 

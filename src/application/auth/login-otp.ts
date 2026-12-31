@@ -6,6 +6,7 @@ import type { AuthDeps } from "@/application/auth/deps";
 import { consumeOtpOrThrow, issueOtp } from "@/application/auth/otp-flow";
 import { toPublicUser, type PublicUser } from "@/application/auth/public-user";
 import { openSession } from "@/application/auth/sessions";
+import { ensureReferralCode, resolveReferrerId } from "@/application/referral/codes";
 
 export type OtpLoginResult = {
   token: string;
@@ -34,11 +35,13 @@ export async function sendLoginOtp(
 // why: the prompt flag is written into the new Redis session before the response is built.
 export async function verifyLoginOtp(
   deps: AuthDeps,
-  input: { phone: string; code: string; ip: string; userAgent: string | null },
+  input: { phone: string; code: string; ip: string; userAgent: string | null; referralCode?: string | null },
 ): Promise<OtpLoginResult> {
   const phone = normalizeIranMobile(input.phone);
+  await assertReferralUsable(deps, { phone, referralCode: input.referralCode });
   await consumeOtpOrThrow(deps, { phone, purpose: "LOGIN", code: input.code, failureEvent: "LOGIN_OTP_FAILED" });
-  const user = await registerOrLoadUser(deps, phone);
+  const registered = await registerOrLoadUser(deps, { phone, referralCode: input.referralCode });
+  const user = await ensureReferralCode(deps, registered);
   try {
     assertAccountActive(user.status);
   } catch (error) {
@@ -76,4 +79,16 @@ export async function verifyLoginOtp(
     user: toPublicUser(user),
     passwordPrompt: { shouldShow },
   };
+}
+
+// why: a bad invite code must fail before the OTP is burned, and only for a phone that has no account yet.
+async function assertReferralUsable(
+  deps: AuthDeps,
+  input: { phone: string; referralCode?: string | null },
+): Promise<void> {
+  const raw = input.referralCode?.trim() ?? "";
+  if (raw.length === 0) return;
+  const existing = await deps.prisma.user.findUnique({ where: { phone: input.phone } });
+  if (existing) return;
+  await resolveReferrerId(deps, { referralCode: raw });
 }

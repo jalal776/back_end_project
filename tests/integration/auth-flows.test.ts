@@ -76,7 +76,7 @@ describe.skipIf(!dockerUp())("auth flows against PostgreSQL and Redis", () => {
     const phone = "09120000000";
     const { sendLoginOtp, verifyLoginOtp } = await import("@/application/auth/login-otp");
     const { registerOrLoadUser } = await import("@/application/auth/accounts");
-    await Promise.all([registerOrLoadUser(deps(), phone), registerOrLoadUser(deps(), phone)]);
+    await Promise.all([registerOrLoadUser(deps(), { phone }), registerOrLoadUser(deps(), { phone })]);
     expect(await prisma.user.count({ where: { phone } })).toBe(1);
 
     await redis.del(`auth:otp-cd:LOGIN:${phone}`);
@@ -110,6 +110,48 @@ describe.skipIf(!dockerUp())("auth flows against PostgreSQL and Redis", () => {
     await expect(
       verifyLoginOtp(deps(), { phone, code: thirdCode, ip: "10.0.0.3", userAgent: "test" }),
     ).rejects.toBeInstanceOf(AuthError);
+  });
+
+  it("stores a Crockford invite code and records referredById only for a new account", async () => {
+    const { sendLoginOtp, verifyLoginOtp } = await import("@/application/auth/login-otp");
+    const referrerPhone = "09123330001";
+    const inviteePhone = "09123330002";
+    await redis.del(`auth:otp-cd:LOGIN:${referrerPhone}`);
+    await sendLoginOtp(deps(), { phone: referrerPhone, ip: "10.2.0.1", userAgent: "test" });
+    const referrerLogin = await verifyLoginOtp(deps(), {
+      phone: referrerPhone,
+      code: sms.sent.at(-1)?.code ?? "",
+      ip: "10.2.0.1",
+      userAgent: "test",
+    });
+    const referrer = await prisma.user.findUniqueOrThrow({ where: { phone: referrerPhone } });
+    expect(referrer.referralCode).toMatch(/^[0-9A-HJKMNP-TV-Z]{5}$/);
+    expect(referrerLogin.user.referralCode).toBe(referrer.referralCode);
+
+    await redis.del(`auth:otp-cd:LOGIN:${inviteePhone}`);
+    await sendLoginOtp(deps(), { phone: inviteePhone, ip: "10.2.0.2", userAgent: "test" });
+    await verifyLoginOtp(deps(), {
+      phone: inviteePhone,
+      code: sms.sent.at(-1)?.code ?? "",
+      ip: "10.2.0.2",
+      userAgent: "test",
+      referralCode: referrer.referralCode?.toLowerCase(),
+    });
+    const invitee = await prisma.user.findUniqueOrThrow({ where: { phone: inviteePhone } });
+    expect(invitee.referredById).toBe(referrer.id);
+    expect(invitee.referralCode).toMatch(/^[0-9A-HJKMNP-TV-Z]{5}$/);
+
+    await redis.del(`auth:otp-cd:LOGIN:${inviteePhone}`);
+    await sendLoginOtp(deps(), { phone: inviteePhone, ip: "10.2.0.3", userAgent: "test" });
+    await verifyLoginOtp(deps(), {
+      phone: inviteePhone,
+      code: sms.sent.at(-1)?.code ?? "",
+      ip: "10.2.0.3",
+      userAgent: "test",
+      referralCode: "ZZZZZ",
+    });
+    const unchanged = await prisma.user.findUniqueOrThrow({ where: { phone: inviteePhone } });
+    expect(unchanged.referredById).toBe(referrer.id);
   });
 
   it("does not create an account for a bad password and sets the first password only once", async () => {

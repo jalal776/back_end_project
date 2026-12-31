@@ -6,7 +6,7 @@ Live OpenAPI: `/docs`. Money is **Iranian rials (`IRR`)** stored and returned as
 
 ## Prerequisites
 
-- Session from password or OTP login (`GET /api/auth/me` returns 200).
+- Session from password or OTP login (`GET /api/v1/auth/me` returns 200).
 - Mutations: `credentials: "include"` + `x-csrf-token` + `Origin` matching `APP_URL` (see the login guide helper).
 - `401 UNAUTHENTICATED` → send the user to login.
 - `403 CSRF_REJECTED` → refresh CSRF and retry once.
@@ -14,7 +14,7 @@ Live OpenAPI: `/docs`. Money is **Iranian rials (`IRR`)** stored and returned as
 
 ## Data model for the UI
 
-A “wallet” is a team the user belongs to. The API `id` is the team id. Use it in every `/api/wallets/{id}/...` path and as `teamId` when charging.
+A “wallet” is a team the user belongs to. The API `id` is the team id. Use it in every `/api/v1/wallets/{id}/...` path and as `teamId` when charging.
 
 ```ts
 type Wallet = {
@@ -55,12 +55,12 @@ Never parse amounts with `Number` for money math. Use `BigInt` or a decimal libr
 
 ```mermaid
 flowchart TD
-  list[GET /api/wallets]
-  list -->|empty or pick| create[POST /api/wallets]
-  list --> detail[GET /api/wallets/id]
-  detail --> ledger[GET /api/wallets/id/transactions]
+  list[GET /api/v1/wallets]
+  list -->|empty or pick| create[POST /api/v1/wallets]
+  list --> detail[GET /api/v1/wallets/id]
+  detail --> ledger[GET /api/v1/wallets/id/transactions]
   detail --> topup[Enter amount + description]
-  topup --> init[POST /api/payments/zarinpal/initiate]
+  topup --> init[POST /api/v1/payments/zarinpal/initiate]
   init --> gate[Redirect browser to paymentUrl]
   gate --> cb[Zarinpal GET callback on API]
   cb --> ret[Redirect APP_URL?payment=success|failed&code=...]
@@ -71,23 +71,23 @@ flowchart TD
 
 ### 1. List wallets
 
-`GET /api/wallets` → `{ "wallets": Wallet[] }`
+`GET /api/v1/wallets` → `{ "wallets": Wallet[] }`
 
 Empty array is valid: the user has no wallets yet. Charging without `teamId` will auto-create a wallet named `Personal wallet`. Prefer creating/listing explicitly so the UI has an `id`.
 
 ### 2. Create wallet
 
-`POST /api/wallets` `{ "displayName": "Travel" }` → **201** `{ "wallet": { "id", "displayName", "role": "owner" } }`
+`POST /api/v1/wallets` `{ "displayName": "Travel" }` → **201** `{ "wallet": { "id", "displayName", "role": "owner" } }`
 
 `displayName` trimmed length 1–120.
 
 ### 3. Balance and ledger
 
-`GET /api/wallets/{id}` → `{ "balance": { "teamId", "available", "restricted" } }`
+`GET /api/v1/wallets/{id}` → `{ "balance": { "teamId", "available", "restricted" } }`
 
 No rows in the ledger ⇒ both balances `"0"`.
 
-`GET /api/wallets/{id}/transactions?limit=50` → `{ "transactions": LedgerRow[] }`
+`GET /api/v1/wallets/{id}/transactions?limit=50` → `{ "transactions": LedgerRow[] }`
 
 Newest first. `limit` 1–100, default 50. `Reverse` rows have a negative `amount` and a lower `availableBalanceAfter`.
 
@@ -99,7 +99,7 @@ Only an **owner** can charge. Minimum **1000** rials, maximum **1_000_000_000** 
 
 ### Start payment
 
-`POST /api/payments/zarinpal/initiate`
+`POST /api/v1/payments/zarinpal/initiate`
 
 ```json
 {
@@ -131,7 +131,7 @@ Rate limit: default 10 initiates per 15 minutes per user → `RATE_LIMITED`. Gat
 
 ### Return to the app
 
-Zarinpal calls the **API** (`GET /api/payment/callback/zarinpal?...`). The SPA never implements that URL.
+Zarinpal calls the **API** (`GET /api/v1/payment/callback/zarinpal?...`). The SPA never implements that URL.
 
 The API then **302** redirects to `APP_URL` with query:
 
@@ -150,7 +150,7 @@ On the landing route:
 1. Read `payment` and `code`.
 2. Show success or the mapped error (table below).
 3. Drop the query from the URL (`history.replaceState`) so a refresh does not re-toast.
-4. Reload wallets: `GET /api/wallets/{id}` and transactions. Credit appears **only after** server-side verify. Do not add the amount locally.
+4. Reload wallets: `GET /api/v1/wallets/{id}` and transactions. Credit appears **only after** server-side verify. Do not add the amount locally.
 
 If the user closes the gateway tab, they never hit the callback. Balance stays unchanged until they finish payment or ops run reconciliation. Show “pending / incomplete” only as copy; there is no public “attempt status” endpoint.
 
@@ -172,7 +172,7 @@ Eligible when:
 - Wallet still has enough `available` (user must not have spent the funds)
 - Not already reversed
 
-`POST /api/payments/zarinpal/reverse`
+`POST /api/v1/payments/zarinpal/reverse`
 
 ```json
 { "transactionId": 15 }
@@ -197,7 +197,7 @@ This is **not** an instant payout and **does not** change the ledger. It stores 
 
 Owner-only. One refund per credit transaction.
 
-`POST /api/wallets/{id}/refunds`
+`POST /api/v1/wallets/{id}/refunds`
 
 ```json
 { "transactionId": 15, "cardNumber": "6037991234567890" }
@@ -205,7 +205,7 @@ Owner-only. One refund per credit transaction.
 
 Card: exactly 16 digits. Strip spaces before send. `201` `{ "refund": RefundRow }` with masked `cardNumber`.
 
-`GET /api/wallets/{id}/refunds` → `{ "refunds": RefundRow[] }` newest first. Never log or re-display the full PAN; the API only returns the mask.
+`GET /api/v1/wallets/{id}/refunds` → `{ "refunds": RefundRow[] }` newest first. Never log or re-display the full PAN; the API only returns the mask.
 
 Statuses are operator-driven (`pending` → `processing` / `paid` / `rejected` / `failed`). The SPA lists them; it cannot advance status.
 

@@ -30,7 +30,7 @@ const page = `<!DOCTYPE html>
     <script src="/swagger/swagger-ui-standalone-preset.js"></script>
     <script>
       window.ui = SwaggerUIBundle({
-        url: "/api/openapi",
+        url: "/api/v1/openapi",
         dom_id: "#swagger-ui",
         presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
         layout: "StandaloneLayout",
