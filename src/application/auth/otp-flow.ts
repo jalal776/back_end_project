@@ -16,7 +16,7 @@ import {
   startOtpCooldown,
   type OtpPurpose,
 } from "@/infrastructure/redis/otp-store";
-import { releaseSmsCap, reserveSmsCap, takeSendSlots } from "@/infrastructure/redis/rate-limit";
+import { releaseSmsCap, reserveSmsCap, sendWindowWaitSeconds, takeSendSlots } from "@/infrastructure/redis/rate-limit";
 import type { AuthDeps } from "@/application/auth/deps";
 
 export type IssueOtpInput = {
@@ -56,7 +56,7 @@ export async function issueOtp(deps: AuthDeps, input: IssueOtpInput): Promise<vo
       userAgent: input.userAgent,
       metadata: { phone: input.phone, purpose: input.purpose },
     });
-    throw new AuthError("RATE_LIMITED", deps.env.OTP_RESEND_COOLDOWN_SECONDS);
+    throw new AuthError("RATE_LIMITED", await sendWindowWaitSeconds(deps.redis, { phone: input.phone, ip: input.ip }));
   }
   if (!input.deliver) {
     await startOtpCooldown(deps.redis, {

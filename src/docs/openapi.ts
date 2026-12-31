@@ -7,12 +7,13 @@ const errorCodes = [...Object.values(AUTH_CODES), ...Object.values(WALLET_CODES)
 
 const publicUser: Doc = {
   type: "object",
-  required: ["id", "phone", "hasPassword", "fullName"],
+  required: ["id", "phone", "hasPassword", "fullName", "referralCode"],
   properties: {
     id: { type: "integer", example: 1 },
     phone: { type: "string", example: "0912***6789", description: "شماره ماسک‌شده" },
     hasPassword: { type: "boolean" },
     fullName: { type: "string", nullable: true },
+    referralCode: { type: "string", nullable: true, example: "A1B2C", description: "کد دعوت ۵ کاراکتری Crockford" },
   },
 };
 
@@ -103,7 +104,8 @@ export function authOpenApiDocument(): Doc {
         "ورود با رمز یا کد یکبارمصرف روی یک حساب، به‌همراه کیف‌پول و شارژ زرین‌پال. پاسخ موفق `{ success: true, data }` و خطا `{ success: false, code }` است. " +
         "درخواست‌های تغییردهنده به کوکی CSRF و هدر `x-csrf-token` با همان مقدار نیاز دارند. " +
         "در development نام کوکی‌ها `session` و `csrf` است و در production `__Host-session` و `__Host-csrf`. " +
-        "اول `GET /api/auth/csrf` را بزنید و `data.token` را در Authorize قرار دهید. " +
+        "مسیر رسمی همه APIها با `/api/v1` شروع می‌شود. مسیرهای بدون نسخه فعلاً به همان handlerها rewrite می‌شوند. " +
+        "اول `GET /api/v1/auth/csrf` را بزنید و `data.token` را در Authorize قرار دهید. " +
         "مبالغ کیف‌پول رشته ریال هستند.",
     },
     servers: [{ url: "/" }],
@@ -115,6 +117,7 @@ export function authOpenApiDocument(): Doc {
       { name: "Step-up" },
       { name: "Password" },
       { name: "Profile" },
+      { name: "Referral" },
       { name: "Wallet" },
       { name: "Payment" },
     ],
@@ -166,14 +169,14 @@ export function authOpenApiDocument(): Doc {
       },
     },
     paths: {
-      "/api/openapi": {
+      "/api/v1/openapi": {
         get: {
           tags: ["Docs"],
           summary: "سند OpenAPI",
           responses: { "200": { description: "سند JSON" } },
         },
       },
-      "/api/auth/csrf": {
+      "/api/v1/auth/csrf": {
         get: {
           tags: ["CSRF"],
           summary: "صدور توکن CSRF",
@@ -186,7 +189,7 @@ export function authOpenApiDocument(): Doc {
           },
         },
       },
-      "/api/auth/login/password": {
+      "/api/v1/auth/login/password": {
         post: {
           tags: ["Login"],
           summary: "ورود با رمز",
@@ -207,7 +210,7 @@ export function authOpenApiDocument(): Doc {
           },
         },
       },
-      "/api/auth/login/otp/send": {
+      "/api/v1/auth/login/otp/send": {
         post: {
           tags: ["Login"],
           summary: "ارسال کد ورود",
@@ -226,27 +229,37 @@ export function authOpenApiDocument(): Doc {
           },
         },
       },
-      "/api/auth/login/otp/verify": {
+      "/api/v1/auth/login/otp/verify": {
         post: {
           tags: ["Login"],
           summary: "تأیید کد ورود",
-          description: "اگر حسابی نباشد ساخته می‌شود. اگر shouldShow true باشد، قبل از پاسخ روی همان نشست علامت زده می‌شود.",
+          description: "اگر حسابی نباشد ساخته می‌شود. اگر shouldShow true باشد، قبل از پاسخ روی همان نشست علامت زده می‌شود. referralCode فقط برای حساب تازه اعمال می‌شود.",
           security: csrf,
           requestBody: jsonBody({
             type: "object",
             required: ["phone", "code"],
-            properties: { phone: phoneField, code: otpField },
+            properties: {
+              phone: phoneField,
+              code: otpField,
+              referralCode: {
+                type: "string",
+                minLength: 1,
+                maxLength: 16,
+                example: "A1B2C",
+                description: "کد دعوت اختیاری. حروف کوچک و معادل‌های Crockford مثل I و O پذیرفته می‌شود.",
+              },
+            },
           }),
           responses: {
             "200": ok(loginData(), "کوکی نشست و تصمیم نمایش پیشنهاد رمز"),
-            "400": fail("کد نامعتبر یا منقضی"),
+            "400": fail("کد نامعتبر یا منقضی یا کد دعوت نامعتبر"),
             "403": fail("CSRF یا وضعیت حساب بعد از اثبات هویت"),
             "429": fail("قفل کد", true),
             "503": fail("سرویس امنیتی در دسترس نیست", true),
           },
         },
       },
-      "/api/auth/me": {
+      "/api/v1/auth/me": {
         get: {
           tags: ["Session"],
           summary: "کاربر نشست جاری",
@@ -262,7 +275,7 @@ export function authOpenApiDocument(): Doc {
           },
         },
       },
-      "/api/auth/logout": {
+      "/api/v1/auth/logout": {
         post: {
           tags: ["Session"],
           summary: "خروج از همین دستگاه",
@@ -275,7 +288,7 @@ export function authOpenApiDocument(): Doc {
           },
         },
       },
-      "/api/auth/logout-all": {
+      "/api/v1/auth/logout-all": {
         post: {
           tags: ["Session"],
           summary: "خروج از همه دستگاه‌ها",
@@ -289,7 +302,7 @@ export function authOpenApiDocument(): Doc {
           },
         },
       },
-      "/api/auth/sessions": {
+      "/api/v1/auth/sessions": {
         get: {
           tags: ["Session"],
           summary: "فهرست نشست‌های زنده",
@@ -308,7 +321,7 @@ export function authOpenApiDocument(): Doc {
           },
         },
       },
-      "/api/auth/sessions/{id}": {
+      "/api/v1/auth/sessions/{id}": {
         delete: {
           tags: ["Session"],
           summary: "باطل کردن یک نشست دیگر",
@@ -326,7 +339,7 @@ export function authOpenApiDocument(): Doc {
           },
         },
       },
-      "/api/auth/step-up/otp/send": {
+      "/api/v1/auth/step-up/otp/send": {
         post: {
           tags: ["Step-up"],
           summary: "ارسال کد تأیید تازه",
@@ -345,7 +358,7 @@ export function authOpenApiDocument(): Doc {
           },
         },
       },
-      "/api/auth/step-up/verify": {
+      "/api/v1/auth/step-up/verify": {
         post: {
           tags: ["Step-up"],
           summary: "تأیید تازه و چرخش توکن",
@@ -373,7 +386,7 @@ export function authOpenApiDocument(): Doc {
           },
         },
       },
-      "/api/auth/password/set": {
+      "/api/v1/auth/password/set": {
         post: {
           tags: ["Password"],
           summary: "تعیین رمز اولیه",
@@ -394,7 +407,7 @@ export function authOpenApiDocument(): Doc {
           },
         },
       },
-      "/api/auth/password/change": {
+      "/api/v1/auth/password/change": {
         post: {
           tags: ["Password"],
           summary: "تغییر رمز",
@@ -414,7 +427,7 @@ export function authOpenApiDocument(): Doc {
           },
         },
       },
-      "/api/auth/password/forgot": {
+      "/api/v1/auth/password/forgot": {
         post: {
           tags: ["Password"],
           summary: "درخواست بازیابی رمز",
@@ -434,7 +447,7 @@ export function authOpenApiDocument(): Doc {
           },
         },
       },
-      "/api/auth/password/reset": {
+      "/api/v1/auth/password/reset": {
         post: {
           tags: ["Password"],
           summary: "بازیابی رمز در دو مرحله",
@@ -478,7 +491,7 @@ export function authOpenApiDocument(): Doc {
           },
         },
       },
-      "/api/auth/password/prompt-dismiss": {
+      "/api/v1/auth/password/prompt-dismiss": {
         post: {
           tags: ["Password"],
           summary: "بعداً برای پیشنهاد رمز",
@@ -492,7 +505,7 @@ export function authOpenApiDocument(): Doc {
           },
         },
       },
-      "/api/auth/profile": {
+      "/api/v1/auth/profile": {
         patch: {
           tags: ["Profile"],
           summary: "به‌روزرسانی نام",
@@ -514,7 +527,37 @@ export function authOpenApiDocument(): Doc {
           },
         },
       },
-      "/api/wallets": {
+      "/api/v1/referrals": {
+        get: {
+          tags: ["Referral"],
+          summary: "کد دعوت کاربر جاری",
+          security: session,
+          responses: {
+            "200": ok(
+              {
+                type: "object",
+                required: ["referral"],
+                properties: {
+                  referral: {
+                    type: "object",
+                    required: ["referralCode", "referredById", "inviteCount"],
+                    properties: {
+                      referralCode: { type: "string", example: "A1B2C" },
+                      referredById: { type: "integer", nullable: true },
+                      inviteCount: { type: "integer", example: 0 },
+                    },
+                  },
+                },
+              },
+              "کد دعوت، معرف، و تعداد دعوت‌شده‌ها",
+            ),
+            "401": fail("نشست نیست"),
+            "403": fail("حساب فعال نیست"),
+            "503": fail("سرویس امنیتی در دسترس نیست", true),
+          },
+        },
+      },
+      "/api/v1/wallets": {
         get: {
           tags: ["Wallet"],
           summary: "فهرست کیف‌پول‌ها",
@@ -544,7 +587,7 @@ export function authOpenApiDocument(): Doc {
           },
         },
       },
-      "/api/wallets/{id}": {
+      "/api/v1/wallets/{id}": {
         get: {
           tags: ["Wallet"],
           summary: "موجودی کیف‌پول",
@@ -560,7 +603,7 @@ export function authOpenApiDocument(): Doc {
           },
         },
       },
-      "/api/wallets/{id}/transactions": {
+      "/api/v1/wallets/{id}/transactions": {
         get: {
           tags: ["Wallet"],
           summary: "دفترکل کیف‌پول",
@@ -576,7 +619,7 @@ export function authOpenApiDocument(): Doc {
           },
         },
       },
-      "/api/wallets/{id}/refunds": {
+      "/api/v1/wallets/{id}/refunds": {
         get: {
           tags: ["Wallet"],
           summary: "فهرست درخواست بازپرداخت",
@@ -610,7 +653,7 @@ export function authOpenApiDocument(): Doc {
           },
         },
       },
-      "/api/payments/zarinpal/initiate": {
+      "/api/v1/payments/zarinpal/initiate": {
         post: {
           tags: ["Payment"],
           summary: "شروع شارژ زرین‌پال",
@@ -642,7 +685,7 @@ export function authOpenApiDocument(): Doc {
           },
         },
       },
-      "/api/payments/zarinpal/reverse": {
+      "/api/v1/payments/zarinpal/reverse": {
         post: {
           tags: ["Payment"],
           summary: "برگشت شارژ تا ۳۰ دقیقه",
@@ -664,7 +707,7 @@ export function authOpenApiDocument(): Doc {
           },
         },
       },
-      "/api/payment/callback/zarinpal": {
+      "/api/v1/payment/callback/zarinpal": {
         get: {
           tags: ["Payment"],
           summary: "بازگشت از زرین‌پال",

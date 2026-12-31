@@ -44,7 +44,7 @@ const envSchema = z
     OTP_RESEND_COOLDOWN_SECONDS: intField(60, 10, 300),
     OTP_MAX_ATTEMPTS: intField(5, 1, 10),
     OTP_MAX_SENDS_PER_WINDOW: intField(3, 1, 20),
-    OTP_SEND_WINDOW_SECONDS: intField(900, 60, 86_400),
+    OTP_SEND_WINDOW_SECONDS: intField(600, 60, 86_400),
     OTP_FAIL_24H_MAX: intField(15, 1, 100),
     SESSION_IDLE_SECONDS: intField(1_800, 60, 86_400),
     SESSION_ABSOLUTE_SECONDS: intField(2_592_000, 3_600, 7_776_000),

@@ -15,6 +15,16 @@ export async function incrementWindow(redis: Redis, key: string, windowMs: numbe
   });
 }
 
+// why: Retry-After must be the remaining send window, not the short resend cooldown.
+export async function sendWindowWaitSeconds(redis: Redis, input: { phone: string; ip: string }): Promise<number> {
+  return callRedis(async () => {
+    const phoneTtl = await redis.pttl(redisKeys.otpSendPhone(input.phone));
+    const ipTtl = await redis.pttl(redisKeys.otpSendIp(input.ip));
+    const waitMs = Math.max(phoneTtl, ipTtl, 0);
+    return Math.max(1, Math.ceil(waitMs / 1000));
+  });
+}
+
 // why: phone and IP send caps have to move together so one cannot be consumed without the other.
 export async function takeSendSlots(
   redis: Redis,

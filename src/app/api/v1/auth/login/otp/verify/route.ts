@@ -17,6 +17,7 @@ export async function POST(request: Request) {
       code: body.code,
       ip: context.ip,
       userAgent: context.userAgent,
+      referralCode: body.referralCode,
     });
     const response = jsonOk({ user: result.user, passwordPrompt: result.passwordPrompt });
     applySessionCookie(response, context.deps.env, result.token);

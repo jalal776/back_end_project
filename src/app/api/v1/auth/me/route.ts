@@ -1,5 +1,6 @@
 import { toPublicUser } from "@/application/auth/public-user";
 import { getDeps } from "@/application/auth/deps";
+import { ensureReferralCode } from "@/application/referral/codes";
 import { jsonOk } from "@/infrastructure/http/response";
 import { requireCurrent, runRoute } from "@/infrastructure/http/route";
 
@@ -11,6 +12,7 @@ export async function GET(request: Request) {
   return runRoute(request, async () => {
     const deps = getDeps();
     const current = await requireCurrent(request, deps);
-    return jsonOk({ user: toPublicUser(current.user) });
+    const user = await ensureReferralCode(deps, current.user);
+    return jsonOk({ user: toPublicUser(user) });
   });
 }

@@ -12,7 +12,11 @@ export const otpSendSchema = z.object({
 export const stepUpSendSchema = z.object({
   captchaToken: z.string().min(1).max(2048).optional(),
 });
-export const otpVerifySchema = z.object({ phone, code: otp });
+export const otpVerifySchema = z.object({
+  phone,
+  code: otp,
+  referralCode: z.string().min(1).max(16).optional(),
+});
 export const passwordSetSchema = z.object({ newPassword: password });
 export const passwordChangeSchema = z.object({ currentPassword: password, newPassword: password });
 export const profileSchema = z.object({ fullName: z.string().max(120) });
